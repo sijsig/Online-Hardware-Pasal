@@ -46,6 +46,7 @@ export default async function AccountPage() {
         <div className="account-actions">
           <Link href="/cart"><span aria-hidden="true">▢</span><div><strong>Your cart</strong><small>Review items before checkout</small></div><b>→</b></Link>
           <Link href="/"><span aria-hidden="true">⌕</span><div><strong>Find hardware</strong><small>Search nearby shops</small></div><b>→</b></Link>
+          <Link href="/loyalty"><span aria-hidden="true">🏆</span><div><strong>Loyalty Program</strong><small>Earn points & rewards</small></div><b>→</b></Link>
           {(profile?.role === "vendor_owner" || profile?.role === "vendor_staff") && <Link href="/vendor"><span aria-hidden="true">⌂</span><div><strong>Vendor dashboard</strong><small>Manage your shop orders</small></div><b>→</b></Link>}
         </div>
         <section className="account-orders" id="orders">

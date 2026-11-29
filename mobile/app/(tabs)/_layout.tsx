@@ -9,6 +9,7 @@ export default function TabLayout() {
     <Tabs.Screen name="wishlist" options={{ title: 'Wishlist', tabBarIcon: ({ color }) => <TabIcon color={color} glyph="♡" /> }} />
     <Tabs.Screen name="cart" options={{ title: 'Cart', tabBarIcon: ({ color }) => <TabIcon color={color} glyph="▱" /> }} />
     <Tabs.Screen name="orders" options={{ title: 'Orders', tabBarIcon: ({ color }) => <TabIcon color={color} glyph="▤" /> }} />
+    <Tabs.Screen name="chat" options={{ title: 'Chat', tabBarIcon: ({ color }) => <TabIcon color={color} glyph="💬" /> }} />
     <Tabs.Screen name="loyalty" options={{ title: 'Loyalty', tabBarIcon: ({ color }) => <TabIcon color={color} glyph="🏆" /> }} />
     <Tabs.Screen name="account" options={{ title: 'Account', tabBarIcon: ({ color }) => <TabIcon color={color} glyph="◉" /> }} />
   </Tabs>;

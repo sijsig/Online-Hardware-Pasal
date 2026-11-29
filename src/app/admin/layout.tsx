@@ -21,15 +21,21 @@ export default async function AdminLayout({
 
   if (!user) redirect("/login?next=%2Fadmin");
 
+  // Check admin permission using the new admin role system (staff, admin, or super_admin)
+  const { data: isStaff, error } = await supabase.rpc('is_staff_user', {
+    p_user_id: user.id,
+  });
+
+  if (error || !isStaff) {
+    redirect("/account?error=admin_required");
+  }
+
+  // Get profile for display
   const { data: profile } = await supabase
     .from("profiles")
-    .select("role, full_name")
+    .select("role, full_name, admin_role")
     .eq("id", user.id)
     .maybeSingle();
-
-  if (profile?.role !== "admin") {
-    redirect("/");
-  }
 
   return (
     <ThemeProvider>
@@ -103,7 +109,14 @@ export default async function AdminLayout({
               </Link>
               <ThemeToggleCompact />
               <div className="flex items-center gap-3 px-3 py-1.5 rounded-full bg-gray-50 dark:bg-gray-800">
-                <span className="text-sm text-gray-600 dark:text-gray-400">{profile?.full_name || "Admin"}</span>
+                <span className="text-sm text-gray-600 dark:text-gray-400">
+                  {profile?.full_name || "Admin"}
+                  {profile?.admin_role && (
+                    <span className="ml-2 px-2 py-0.5 text-xs font-medium bg-orange-100 text-orange-700 rounded capitalize">
+                      {profile.admin_role.replace('_', ' ')}
+                    </span>
+                  )}
+                </span>
                 <SignOutButton />
               </div>
             </div>

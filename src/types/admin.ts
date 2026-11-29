@@ -227,6 +227,14 @@ export interface DashboardMetrics {
   pending_rider_applications: number;
 }
 
+export interface RealtimeDashboardMetrics extends DashboardMetrics {
+  orders_trend: Array<{ date: string; orders: number; revenue: number }>;
+  revenue: Array<{ date: string; revenue: number }>;
+  order_status: Array<{ status: string; count: number; color: string }>;
+  top_shops: Array<{ name: string; orders: number; revenue: number }>;
+  weekly_comparison: Array<{ week: string; thisWeek: number; lastWeek: number }>;
+}
+
 export interface QuickStat {
   label: string;
   value: string | number;
@@ -387,3 +395,4 @@ export const ADMIN_NAVIGATION: NavigationItem[] = [
   { href: "/admin/customers", label: "Customers", icon: "👥" },
   { href: "/admin/settings", label: "Settings", icon: "⚙️" },
 ];
+

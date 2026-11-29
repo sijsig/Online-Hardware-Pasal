@@ -1,38 +1,19 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 
-interface VendorProduct {
-  id: string;
+interface NearbyProduct {
+  product_id: string;
+  vendor_product_id: string;
   vendor_id: string;
-  vendor_sku: string;
-  price: string | number;
-  stock_quantity: number;
-  is_active: boolean;
-  vendors?: {
-    id: string;
-    name: string;
-    slug: string;
-    address_line: string;
-    city: string;
-    location: any;
-    delivery_radius_meters: number;
-    base_delivery_fee: number;
-    estimated_delivery_minutes: number;
-    status: string;
-  }[];
-}
-
-interface Product {
-  id: string;
-  name: string;
-  slug: string;
-  description: string | null;
-  category_id: string;
-  brand: string | null;
-  model: string | null;
-  unit: string;
-  is_active: boolean;
-  vendor_products?: VendorProduct[];
+  product_name: string;
+  vendor_name: string;
+  price: number;
+  available_stock: number;
+  in_stock: boolean;
+  distance_meters: number | null;
+  estimated_delivery_minutes: number;
+  category_slug: string | null;
+  rank: number;
 }
 
 export async function GET(request: NextRequest) {
@@ -44,11 +25,60 @@ export async function GET(request: NextRequest) {
     const search = searchParams.get("search");
     const lat = searchParams.get("lat");
     const lng = searchParams.get("lng");
-    const radius = searchParams.get("radius") || "10000";
+    const radius = parseInt(searchParams.get("radius") || "10000");
     const limit = parseInt(searchParams.get("limit") || "20");
     const offset = parseInt(searchParams.get("offset") || "0");
-    const sort = searchParams.get("sort") || "relevance";
+    const minPrice = searchParams.get("min_price") ? parseFloat(searchParams.get("min_price")!) : null;
+    const maxPrice = searchParams.get("max_price") ? parseFloat(searchParams.get("max_price")!) : null;
+    const inStockOnly = searchParams.get("in_stock") !== "false";
     
+    // Use full-text search if query provided
+    if (search && search.trim()) {
+      const { data, error } = await supabase.rpc('search_products_fulltext', {
+        p_query: search.trim(),
+        p_latitude: lat ? parseFloat(lat) : null,
+        p_longitude: lng ? parseFloat(lng) : null,
+        p_radius_meters: radius,
+        p_category_id: category || null,
+        p_min_price: minPrice,
+        p_max_price: maxPrice,
+        p_in_stock_only: inStockOnly,
+        p_limit: limit,
+        p_offset: offset,
+      });
+      
+      if (error) throw error;
+      
+      const results = (data ?? []) as NearbyProduct[];
+      
+      // Transform to web app format
+      const transformedProducts = results.map(item => ({
+        id: item.product_id,
+        vendor_product_id: item.vendor_product_id,
+        name: item.product_name,
+        vendor_id: item.vendor_id,
+        vendor_name: item.vendor_name,
+        price: item.price,
+        stock: item.available_stock,
+        in_stock: item.in_stock,
+        distance_meters: item.distance_meters,
+        estimated_delivery_minutes: item.estimated_delivery_minutes,
+        category_slug: item.category_slug,
+        rank: item.rank,
+      }));
+      
+      return NextResponse.json({
+        success: true,
+        data: transformedProducts,
+        pagination: {
+          limit,
+          offset,
+          hasMore: transformedProducts.length === limit,
+        },
+      });
+    }
+    
+    // Fallback: category browse without search query
     let query = supabase
       .from("products")
       .select(`
@@ -90,16 +120,12 @@ export async function GET(request: NextRequest) {
       query = query.eq("category_id", category);
     }
     
-    if (search) {
-      query = query.ilike("name", `%${search}%`);
-    }
-    
     const { data: products, error } = await query
       .range(offset, offset + limit - 1);
     
     if (error) throw error;
     
-    const transformedProducts = (products as Product[] || []).map(product => {
+    const transformedProducts = (products as any[] || []).map(product => {
       const vendorProducts = product.vendor_products || [];
       const vendors = vendorProducts
         .filter(vp => vp.vendors && vp.vendors.length > 0)
@@ -133,12 +159,6 @@ export async function GET(request: NextRequest) {
         inStock: vendors.some(v => v.stock > 0),
       };
     });
-    
-    if (sort === "price_asc") {
-      transformedProducts.sort((a, b) => (a.minPrice || 0) - (b.minPrice || 0));
-    } else if (sort === "price_desc") {
-      transformedProducts.sort((a, b) => (b.minPrice || 0) - (a.minPrice || 0));
-    }
     
     return NextResponse.json({
       success: true,
