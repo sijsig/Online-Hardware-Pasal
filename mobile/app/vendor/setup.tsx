@@ -17,18 +17,17 @@ type ShopData = {
   district: string | null;
   province: string | null;
   description: string;
-  latitude: number;
-  longitude: number;
   delivery_radius_meters: number;
   base_delivery_fee: number;
   estimated_delivery_minutes: number;
   categories: string[];
   opening_hours: Record<string, { open: string; close: string; closed: boolean }>;
+  account_name: string;
   bank_account: string;
   bank_name: string;
   bank_branch: string;
   pan_number: string;
-  gst_number: string;
+  vat_number: string;
 };
 
 const stepConfig: { key: SetupStep; title: string; subtitle: string; icon: string }[] = [
@@ -52,9 +51,9 @@ export default function VendorSetupWizard() {
   const [error, setError] = useState('');
   const [shopData, setShopData] = useState<ShopData>({
     name: '', phone: '', email: '', address_line: '', city: '', district: null, province: null,
-    description: '', latitude: 0, longitude: 0, delivery_radius_meters: 5000, base_delivery_fee: 100,
-    estimated_delivery_minutes: 60, categories: [], opening_hours: {}, bank_account: '', bank_name: '',
-    bank_branch: '', pan_number: '', gst_number: '',
+    description: '', delivery_radius_meters: 5000, base_delivery_fee: 100,
+    estimated_delivery_minutes: 60, categories: [], opening_hours: {}, account_name: '', bank_account: '', bank_name: '',
+    bank_branch: '', pan_number: '', vat_number: '',
   });
 
   useEffect(() => { getCategories().then(setCategories).catch(console.error); }, []);
@@ -78,6 +77,13 @@ export default function VendorSetupWizard() {
       
       if (error) throw error;
       if (shop) {
+        const [{ data: vendorCategories }, { data: payoutAccount }] = await Promise.all([
+          supabase.from('vendor_categories').select('category_id').eq('vendor_id', shop.id),
+          supabase.from('vendor_payout_accounts')
+            .select('account_name, account_number, bank_name, bank_branch, pan_number, vat_number')
+            .eq('vendor_id', shop.id)
+            .maybeSingle(),
+        ]);
         setShopData(prev => ({
           ...prev,
           name: shop.name || '',
@@ -88,18 +94,17 @@ export default function VendorSetupWizard() {
           district: shop.district || null,
           province: shop.province || null,
           description: shop.description || '',
-          latitude: shop.latitude || 0,
-          longitude: shop.longitude || 0,
           delivery_radius_meters: shop.delivery_radius_meters || 5000,
           base_delivery_fee: shop.base_delivery_fee || 100,
           estimated_delivery_minutes: shop.estimated_delivery_minutes || 60,
-          categories: shop.categories || [],
+          categories: (vendorCategories || []).map(item => item.category_id),
           opening_hours: shop.opening_hours || {},
-          bank_account: shop.bank_account || '',
-          bank_name: shop.bank_name || '',
-          bank_branch: shop.bank_branch || '',
-          pan_number: shop.pan_number || '',
-          gst_number: shop.gst_number || '',
+          account_name: payoutAccount?.account_name || '',
+          bank_account: payoutAccount?.account_number || '',
+          bank_name: payoutAccount?.bank_name || '',
+          bank_branch: payoutAccount?.bank_branch || '',
+          pan_number: payoutAccount?.pan_number || '',
+          vat_number: payoutAccount?.vat_number || '',
         }));
       }
     } catch (e) {
@@ -125,11 +130,12 @@ export default function VendorSetupWizard() {
     }
   }
 
-  async function saveStep() {
+  async function saveStep(): Promise<boolean> {
     setSaving(true);
     setError('');
     try {
-      const { error } = await supabase
+      if (!session?.user.id) throw new Error('Sign in to save shop details.');
+      const { data: vendor, error: vendorError } = await supabase
         .from('vendors')
         .update({
           name: shopData.name,
@@ -143,30 +149,55 @@ export default function VendorSetupWizard() {
           delivery_radius_meters: shopData.delivery_radius_meters,
           base_delivery_fee: shopData.base_delivery_fee,
           estimated_delivery_minutes: shopData.estimated_delivery_minutes,
-          categories: shopData.categories,
           opening_hours: shopData.opening_hours,
-          bank_account: shopData.bank_account,
-          bank_name: shopData.bank_name,
-          bank_branch: shopData.bank_branch,
-          pan_number: shopData.pan_number,
-          gst_number: shopData.gst_number,
         })
-        .eq('owner_id', session?.user.id);
-      
-      if (error) throw error;
+        .eq('owner_id', session.user.id)
+        .select('id')
+        .single();
+      if (vendorError) throw vendorError;
+
+      const { error: clearCategoriesError } = await supabase
+        .from('vendor_categories')
+        .delete()
+        .eq('vendor_id', vendor.id);
+      if (clearCategoriesError) throw clearCategoriesError;
+      if (shopData.categories.length > 0) {
+        const { error: categoriesError } = await supabase.from('vendor_categories').insert(
+          shopData.categories.map(categoryId => ({ vendor_id: vendor.id, category_id: categoryId })),
+        );
+        if (categoriesError) throw categoriesError;
+      }
+
+      if (currentStep === 'bank' || currentStep === 'complete') {
+        const { error: payoutError } = await supabase.from('vendor_payout_accounts').upsert({
+          vendor_id: vendor.id,
+          account_name: shopData.account_name.trim(),
+          account_number: shopData.bank_account.trim(),
+          bank_name: shopData.bank_name.trim(),
+          bank_branch: shopData.bank_branch.trim() || null,
+          pan_number: shopData.pan_number.trim(),
+          vat_number: shopData.vat_number.trim() || null,
+        }, { onConflict: 'vendor_id' });
+        if (payoutError) throw payoutError;
+      }
+      return true;
     } catch (e) {
       setError(getFriendlyError(e));
+      return false;
     } finally {
       setSaving(false);
     }
   }
 
   async function completeSetup() {
-    await saveStep();
-    if (!error) {
+    if (await saveStep()) {
       await refreshProfile();
       router.replace('/vendor');
     }
+  }
+
+  async function goToNextStep() {
+    if (await saveStep()) nextStep();
   }
 
   // Step validation
@@ -181,7 +212,7 @@ export default function VendorSetupWizard() {
       case 'hours':
         return Object.keys(shopData.opening_hours).length > 0;
       case 'bank':
-        return !!shopData.bank_account.trim() && !!shopData.bank_name.trim() && !!shopData.pan_number.trim();
+        return !!shopData.account_name.trim() && !!shopData.bank_account.trim() && !!shopData.bank_name.trim() && !!shopData.pan_number.trim();
       default:
         return true;
     }
@@ -328,12 +359,13 @@ export default function VendorSetupWizard() {
       {currentStep === 'bank' && (
         <>
           <SectionTitle title="Bank Details for Payouts" />
-          <Notice>Required for receiving payments. Your PAN is mandatory for tax purposes in Nepal.</Notice>
+          <Notice>Required for receiving payouts. Your PAN is mandatory for tax purposes in Nepal.</Notice>
+          <Field label="Account Holder Name" value={shopData.account_name} onChangeText={(v) => updateShopData({ account_name: v })} placeholder="Name on the bank account" />
           <Field label="Bank Name" value={shopData.bank_name} onChangeText={(v) => updateShopData({ bank_name: v })} placeholder="e.g. Nabil Bank" />
           <Field label="Branch" value={shopData.bank_branch} onChangeText={(v) => updateShopData({ bank_branch: v })} placeholder="e.g. Thamel Branch" />
           <Field label="Account Number" value={shopData.bank_account} onChangeText={(v) => updateShopData({ bank_account: v })} placeholder="Account number" />
           <Field label="PAN Number" value={shopData.pan_number} onChangeText={(v) => updateShopData({ pan_number: v })} placeholder="XXXXXXXX" autoCapitalize="characters" />
-          <Field label="GST Number (optional)" value={shopData.gst_number} onChangeText={(v) => updateShopData({ gst_number: v })} placeholder="GST registration number" />
+          <Field label="VAT Registration (optional)" value={shopData.vat_number} onChangeText={(v) => updateShopData({ vat_number: v })} placeholder="VAT registration number" />
         </>
       )}
 
@@ -357,7 +389,7 @@ export default function VendorSetupWizard() {
           </Card>
           <Card style={{ marginTop: 12 }}>
             <Text style={{ color: colors.ink, fontWeight: '800' }}>Bank: {shopData.bank_name}</Text>
-            <Text style={{ color: colors.muted, fontSize: 12 }}>Account: {shopData.bank_account} · PAN: {shopData.pan_number}</Text>
+            <Text style={{ color: colors.muted, fontSize: 12 }}>{shopData.account_name} · Account: {shopData.bank_account} · PAN: {shopData.pan_number}</Text>
           </Card>
         </>
       )}
@@ -370,7 +402,7 @@ export default function VendorSetupWizard() {
         {currentStep === 'complete' ? (
           <AppButton title="Complete Setup" loading={saving} onPress={completeSetup} style={{ flex: 1 }} />
         ) : (
-          <AppButton title="Next" loading={saving} disabled={!canProceed()} onPress={() => { saveStep(); if (!error) nextStep(); }} style={{ flex: 1 }} />
+          <AppButton title="Next" loading={saving} disabled={!canProceed()} onPress={goToNextStep} style={{ flex: 1 }} />
         )}
       </View>
     </Screen>

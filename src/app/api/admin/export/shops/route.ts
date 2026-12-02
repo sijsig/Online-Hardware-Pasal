@@ -22,7 +22,7 @@ export async function GET(request: NextRequest) {
   try {
     let query = supabase
       .from("vendors")
-      .select("id, name, phone, email, address_line, city, district, province, description, status, owner_id, created_at, approved_at, rejected_at, rejection_reason, gst_number, pan_number, bank_account, bank_ifsc")
+      .select("id, name, phone, email, address_line, city, district, province, description, status, owner_id, created_at")
       .order("created_at", { ascending: false });
 
     if (tab === "pending") {

@@ -99,7 +99,7 @@ export function HomeDiscovery({ categories }: { categories: Category[] }) {
     try {
       const supabase = createClient();
       const { data, error } = await supabase.rpc("search_nearby_products", {
-        p_query: query.trim() || null,
+        p_query: query.trim(),
         p_latitude: location.latitude,
         p_longitude: location.longitude,
         p_radius_meters: 10000,

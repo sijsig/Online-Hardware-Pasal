@@ -18,16 +18,21 @@ export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);
   const isExport = searchParams.get("export") === "true";
   const status = searchParams.get("status");
+  const orderStatuses = [
+    "pending", "confirmed", "preparing", "ready_for_pickup", "picked_up",
+    "out_for_delivery", "delivered", "cancelled", "rejected",
+  ] as const;
+  const statusFilter = orderStatuses.find((candidate) => candidate === status);
   const shop = searchParams.get("shop");
 
   try {
     let query = supabase
       .from("orders")
-      .select("id, customer_id, vendor_id, total, subtotal, delivery_fee, commission_rate, commission_amount, status, payment_method, payment_status, delivery_address_snapshot, created_at, confirmed_at, delivered_at")
+      .select("id, customer_id, vendor_id, total, subtotal, delivery_fee, commission_rate_snapshot, status, payment_method, payment_status, delivery_address_snapshot, created_at, updated_at")
       .order("created_at", { ascending: false });
 
-    if (status) {
-      query = query.eq("status", status);
+    if (statusFilter) {
+      query = query.eq("status", statusFilter);
     }
     if (shop) {
       query = query.eq("vendor_id", shop);

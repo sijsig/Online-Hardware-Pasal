@@ -29,17 +29,19 @@ type Category = {
 };
 
 type Product = {
+  // `id` identifies the vendor listing; `product_id` identifies the shared catalog item.
   id: string;
+  product_id: string;
   category_id: string | null;
   vendor_id: string | null;
   name: string;
-  slug: string;
   brand: string | null;
   model: string | null;
   unit: string;
   price: number;
   stock_quantity: number;
   is_active: boolean;
+  approval_status: string;
   created_at: string;
 };
 
@@ -187,7 +189,7 @@ function ProductsTable({
                           >
                             {product.is_active ? "Deactivate" : "Activate"}
                           </button>
-                          <Link href={`/admin/products/${product.id}`} className="text-sm text-orange-600 hover:text-orange-700 font-medium">
+                          <Link href={`/admin/products/${product.product_id}`} className="text-sm text-orange-600 hover:text-orange-700 font-medium">
                             Edit
                           </Link>
                         </div>
@@ -246,12 +248,13 @@ export default function ProductsPage() {
       
       // Fetch products
       let query = supabase
-        .from("products")
-        .select("*")
+        .from("vendor_products")
+        .select("id, product_id, vendor_id, price, stock_quantity, is_active, approval_status, created_at, products!inner(id, name, category_id, brand, model, unit)")
+        .eq("approval_status", "approved")
         .order("created_at", { ascending: false });
 
       if (category) {
-        query = query.eq("category_id", category);
+        query = query.eq("products.category_id", category);
       }
       if (shop) {
         query = query.eq("vendor_id", shop);
@@ -264,7 +267,24 @@ export default function ProductsPage() {
 
       const { data: productsData, error: prodError } = await query.limit(100);
       if (!prodError) {
-        const productsArray = (productsData as Product[]) ?? [];
+        const productsArray = (productsData ?? []).flatMap((listing) => {
+          const product = Array.isArray(listing.products) ? listing.products[0] : listing.products;
+          return product ? [{
+            id: listing.id,
+            product_id: listing.product_id,
+            category_id: product.category_id,
+            vendor_id: listing.vendor_id,
+            name: product.name,
+            brand: product.brand,
+            model: product.model,
+            unit: product.unit,
+            price: listing.price,
+            stock_quantity: listing.stock_quantity,
+            is_active: listing.is_active,
+            approval_status: listing.approval_status,
+            created_at: listing.created_at,
+          }] : [];
+        }) as Product[];
         setProducts(productsArray);
         
         const vendorIds = productsArray

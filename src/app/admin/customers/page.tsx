@@ -9,20 +9,20 @@ type Customer = {
   id: string;
   full_name: string | null;
   phone: string | null;
-  email: string | null;
   created_at: string;
   role: string;
 };
 
 async function getCustomers() {
   const supabase = await createClient();
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from("profiles")
-    .select("id, full_name, phone, email, created_at, role")
+    .select("id, full_name, phone, created_at, role")
     .eq("role", "customer")
     .order("created_at", { ascending: false })
     .limit(100);
-  return (data as Customer[]) ?? [];
+  if (error) throw error;
+  return (data ?? []) as Customer[];
 }
 
 async function getOrderCounts(customerIds: string[]) {
@@ -114,7 +114,7 @@ export default async function CustomersPage() {
                     </td>
                     <td className="px-6 py-4">
                       <p className="text-sm text-gray-900">{customer.phone || "No phone"}</p>
-                      <p className="text-sm text-gray-500">{customer.email || "No email"}</p>
+                      <p className="text-sm text-gray-500">{customer.phone || "No phone number"}</p>
                     </td>
                     <td className="px-6 py-4 font-medium text-gray-900">
                       {orderCounts.get(customer.id) || 0}

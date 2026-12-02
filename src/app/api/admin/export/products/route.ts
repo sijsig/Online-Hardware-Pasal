@@ -23,12 +23,13 @@ export async function GET(request: NextRequest) {
 
   try {
     let query = supabase
-      .from("products")
-      .select("*")
+      .from("vendor_products")
+      .select("id, product_id, vendor_id, price, stock_quantity, is_active, approval_status, created_at, products!inner(id, name, slug, category_id, brand, model, unit), vendors(name)")
+      .eq("approval_status", "approved")
       .order("created_at", { ascending: false });
 
     if (category) {
-      query = query.eq("category_id", category);
+      query = query.eq("products.category_id", category);
     }
     if (shop) {
       query = query.eq("vendor_id", shop);
@@ -43,8 +44,29 @@ export async function GET(request: NextRequest) {
       query = query.limit(100);
     }
 
-    const { data } = await query;
-    return NextResponse.json({ data: data || [] });
+    const { data, error } = await query;
+    if (error) throw error;
+    const rows = (data ?? []).flatMap((listing) => {
+      const product = Array.isArray(listing.products) ? listing.products[0] : listing.products;
+      const vendor = Array.isArray(listing.vendors) ? listing.vendors[0] : listing.vendors;
+      return product ? [{
+        id: listing.id,
+        product_id: listing.product_id,
+        vendor_id: listing.vendor_id,
+        vendor_name: vendor?.name ?? "",
+        name: product.name,
+        slug: product.slug,
+        category_id: product.category_id,
+        brand: product.brand,
+        model: product.model,
+        unit: product.unit,
+        price: listing.price,
+        stock_quantity: listing.stock_quantity,
+        is_active: listing.is_active,
+        created_at: listing.created_at,
+      }] : [];
+    });
+    return NextResponse.json({ data: rows });
   } catch (error) {
     return NextResponse.json({ error: "Failed to fetch data" }, { status: 500 });
   }

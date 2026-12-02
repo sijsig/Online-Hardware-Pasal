@@ -35,14 +35,14 @@ export default function AdminScreen() {
       ]);
       if (shopResult.error) throw shopResult.error; if (riderResult.error) throw riderResult.error; if (productResult.error) throw productResult.error; if (metricResult.error) throw metricResult.error; if (payoutResult.error) throw payoutResult.error; if (orderResult.error) throw orderResult.error; if (deliveryResult.error) throw deliveryResult.error;
       setShops((shopResult.data ?? []) as ShopRequest[]); setRiders((riderResult.data ?? []) as RiderRequest[]); setProducts((productResult.data ?? []) as unknown as ProductRequest[]); setError('');
-      setMetrics(metricResult.data as AdminMetrics); setPayouts((payoutResult.data ?? []) as unknown as PayoutRequest[]);
+      setMetrics(metricResult.data as unknown as AdminMetrics); setPayouts((payoutResult.data ?? []) as unknown as PayoutRequest[]);
       setOrders((orderResult.data ?? []) as unknown as AdminOrder[]); setDeliveries((deliveryResult.data ?? []) as AdminDelivery[]);
     } catch (e) { setError(getFriendlyError(e)); }
     finally { setBusy(false); }
   }, [session, profile?.role]);
   useFocusEffect(useCallback(() => { void load(); }, [load]));
   async function reviewVendor(id: string, approve: boolean) {
-    const { error: rpcError } = await supabase.rpc('review_vendor_application', { p_vendor_id: id, p_decision: approve ? 'active' : 'rejected', p_commission_rate: approve ? Number(commission) / 100 : null });
+    const { error: rpcError } = await supabase.rpc('review_vendor_application', { p_vendor_id: id, p_decision: approve ? 'active' : 'rejected', p_commission_rate: approve ? Number(commission) / 100 : undefined });
     if (rpcError) setError(getFriendlyError(rpcError)); else { setMessage(approve ? `Shop approved at ${commission}% commission.` : 'Shop application rejected.'); await load(); }
   }
   async function reviewRider(id: string, decision: 'approved' | 'rejected') {
@@ -50,7 +50,7 @@ export default function AdminScreen() {
     if (rpcError) setError(getFriendlyError(rpcError)); else { setMessage(`Rider application ${decision}.`); await load(); }
   }
   async function reviewProduct(id: string, approve: boolean) {
-    const { error: rpcError } = await supabase.rpc('admin_review_vendor_product', { p_submission_id: id, p_approve: approve, p_admin_note: null });
+    const { error: rpcError } = await supabase.rpc('admin_review_vendor_product', { p_submission_id: id, p_approve: approve, p_admin_note: undefined });
     if (rpcError) setError(getFriendlyError(rpcError)); else { setMessage(approve ? 'Product approved and published to the shop.' : 'Product request rejected.'); await load(); }
   }
   async function recordPayout(payout: PayoutRequest) {

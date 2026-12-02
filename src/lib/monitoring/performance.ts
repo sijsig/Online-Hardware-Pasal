@@ -24,8 +24,8 @@ export async function logPerformanceMetric(options: PerformanceOptions) {
       p_unit: "ms",
       p_url: options.url || window.location.href,
       p_method: options.method,
-      p_status_code: options.metadata?.status_code as number | null,
-      p_metadata: options.metadata || {},
+      p_status_code: (options.metadata?.status_code as number | null) ?? undefined,
+      p_metadata: options.metadata ? JSON.parse(JSON.stringify(options.metadata)) : undefined,
     });
   } catch (e) {
     console.warn("[Performance] Failed to log metric:", e);

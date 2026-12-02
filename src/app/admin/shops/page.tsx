@@ -40,13 +40,6 @@ type Shop = {
   status: "pending" | "active" | "suspended" | "rejected";
   owner_id: string | null;
   created_at: string;
-  approved_at: string | null;
-  rejected_at: string | null;
-  rejection_reason: string | null;
-  gst_number: string | null;
-  pan_number: string | null;
-  bank_account: string | null;
-  bank_ifsc: string | null;
 };
 
 type Owner = {
@@ -332,7 +325,7 @@ export default function ShopsPage() {
       
       let query = supabase
         .from("vendors")
-        .select("id, name, phone, email, address_line, city, district, province, description, status, owner_id, created_at, approved_at, rejected_at, rejection_reason, gst_number, pan_number, bank_account, bank_ifsc")
+        .select("id, name, phone, email, address_line, city, district, province, description, status, owner_id, created_at")
         .order("created_at", { ascending: false });
 
       if (tab === "pending") {

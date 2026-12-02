@@ -35,7 +35,7 @@ function RevenueContent() {
     setError(null);
     try {
       const { data: shop, error: shopError } = await supabase
-        .from('shops')
+        .from('vendors')
         .select('id')
         .eq('owner_id', session.user.id)
         .maybeSingle();
@@ -175,7 +175,7 @@ function TopProductsChart() {
       setLoading(true);
       try {
         const { data: shop } = await supabase
-          .from('shops')
+          .from('vendors')
           .select('id')
           .eq('owner_id', session.user.id)
           .maybeSingle();
@@ -188,11 +188,11 @@ function TopProductsChart() {
           .select(`
             quantity,
             unit_price,
-            total_price,
-            products!inner(name),
-            orders!inner(shop_id, status)
+            line_total,
+            vendor_products!inner(products!inner(name)),
+            orders!inner(vendor_id, status)
           `)
-          .eq('orders.shop_id', shop.id)
+          .eq('orders.vendor_id', shop.id)
           .in('orders.status', ['confirmed', 'preparing', 'ready_for_pickup', 'picked_up', 'out_for_delivery', 'delivered']);
 
         if (error) throw error;
@@ -201,9 +201,11 @@ function TopProductsChart() {
         const productMap = new Map<string, { revenue: number; orders: number; name: string }>();
         
         (orderItems ?? []).forEach((item: any) => {
-          const productName = item.products?.name ?? 'Unknown';
+          const productListing = Array.isArray(item.vendor_products) ? item.vendor_products[0] : item.vendor_products;
+          const product = Array.isArray(productListing?.products) ? productListing.products[0] : productListing?.products;
+          const productName = product?.name ?? 'Unknown';
           const existing = productMap.get(productName) ?? { revenue: 0, orders: 0, name: productName };
-          existing.revenue += Number(item.total_price);
+          existing.revenue += Number(item.line_total);
           existing.orders += 1;
           productMap.set(productName, existing);
         });

@@ -24,7 +24,7 @@ export function VendorApplicationReview({ vendorId, shopName }: { vendorId: stri
       const { error } = await createClient().rpc("review_vendor_application", {
         p_vendor_id: vendorId,
         p_decision: decision,
-        p_commission_rate: decision === "active" ? parsedPercent / 100 : null,
+        p_commission_rate: decision === "active" ? parsedPercent / 100 : undefined,
       });
       if (error) throw error;
       setMessage(decision === "active" ? `${shopName} is approved and active.` : `${shopName} was rejected.`);

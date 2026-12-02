@@ -52,7 +52,6 @@ export async function POST(request: NextRequest) {
         .from("profiles")
         .upsert({
           id: data.user.id,
-          email: data.user.email,
           full_name,
           role: profileRole,
           phone,

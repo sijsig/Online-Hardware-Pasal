@@ -31,10 +31,11 @@ export async function bulkApproveShops(vendorIds: string[]): Promise<BulkResult>
 
   for (const vendorId of vendorIds) {
     try {
-      const { error } = await supabase
-        .from("vendors")
-        .update({ status: "active", approved_at: new Date().toISOString() })
-        .eq("id", vendorId);
+      const { error } = await supabase.rpc("review_vendor_application", {
+        p_vendor_id: vendorId,
+        p_decision: "active",
+        p_commission_rate: 0.1,
+      });
 
       if (error) throw error;
       result.successCount++;
@@ -58,14 +59,10 @@ export async function bulkRejectShops(vendorIds: string[], reason?: string): Pro
 
   for (const vendorId of vendorIds) {
     try {
-      const { error } = await supabase
-        .from("vendors")
-        .update({ 
-          status: "rejected", 
-          rejection_reason: reason || "Bulk rejection",
-          rejected_at: new Date().toISOString() 
-        })
-        .eq("id", vendorId);
+      const { error } = await supabase.rpc("review_vendor_application", {
+        p_vendor_id: vendorId,
+        p_decision: "rejected",
+      });
 
       if (error) throw error;
       result.successCount++;
@@ -89,10 +86,10 @@ export async function bulkSuspendShops(vendorIds: string[]): Promise<BulkResult>
 
   for (const vendorId of vendorIds) {
     try {
-      const { error } = await supabase
-        .from("vendors")
-        .update({ status: "suspended", suspended_at: new Date().toISOString() })
-        .eq("id", vendorId);
+      const { error } = await supabase.rpc("admin_set_vendor_status", {
+        p_vendor_id: vendorId,
+        p_status: "suspended",
+      });
 
       if (error) throw error;
       result.successCount++;
@@ -116,10 +113,10 @@ export async function bulkActivateShops(vendorIds: string[]): Promise<BulkResult
 
   for (const vendorId of vendorIds) {
     try {
-      const { error } = await supabase
-        .from("vendors")
-        .update({ status: "active", suspended_at: null })
-        .eq("id", vendorId);
+      const { error } = await supabase.rpc("admin_set_vendor_status", {
+        p_vendor_id: vendorId,
+        p_status: "active",
+      });
 
       if (error) throw error;
       result.successCount++;

@@ -21,7 +21,7 @@ export async function GET(request: NextRequest) {
   try {
     let query = supabase
       .from("profiles")
-      .select("id, full_name, phone, email, role, created_at")
+      .select("id, full_name, phone, role, created_at")
       .eq("role", "customer")
       .order("created_at", { ascending: false });
 

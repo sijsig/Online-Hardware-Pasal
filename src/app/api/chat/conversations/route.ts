@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 
 export async function GET() {
@@ -19,7 +19,7 @@ export async function GET() {
           vendors (name),
           customers:profiles!orders_customer_id_fkey (full_name)
         ),
-        messages:messages!conversation_id (
+        messages (
           id,
           content,
           sender_role,
@@ -28,8 +28,7 @@ export async function GET() {
           sender_id
         )
       `)
-      .or(`customer_id.eq.${user.id},vendor_id.in.(${user.id}),rider_id.eq.${user.id}`)
-      .order("last_message_at", { ascending: false, nullsLast: true });
+      .order("last_message_at", { ascending: false, nullsFirst: false });
 
     if (error) throw error;
 

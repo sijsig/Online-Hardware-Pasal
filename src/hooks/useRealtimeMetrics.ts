@@ -53,6 +53,9 @@ export function useRealtimeMetrics() {
       .on('postgres_changes', { event: '*', schema: 'public', table: 'riders' }, () => {
         fetchMetrics();
       })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'commissions' }, () => {
+        fetchMetrics();
+      })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'delivery_assignments' }, () => {
         fetchMetrics();
       })
@@ -76,52 +79,32 @@ export function useRealtimeMetrics() {
       }
 
       // Fetch all metrics in parallel
-      const [
-        ordersResult,
-        vendorsResult,
-        ridersResult,
-        assignmentsResult,
-        shopAppsResult,
-        riderAppsResult,
-        chartsResult,
-      ] = await Promise.all([
-        // Today's orders
-        supabase.rpc('get_dashboard_metrics'),
-        // Active vendors
-        supabase.from('vendors').select('id', { count: 'exact', head: true }).eq('status', 'active'),
-        // Available riders
-        supabase.from('riders').select('id', { count: 'exact', head: true }).eq('status', 'available'),
-        // Active deliveries
-        supabase.from('delivery_assignments').select('id', { count: 'exact', head: true }).in('status', ['accepted', 'picked_up']),
-        // Pending shop applications
-        supabase.from('vendors').select('id', { count: 'exact', head: true }).eq('status', 'pending'),
-        // Pending rider applications
-        supabase.from('riders').select('id', { count: 'exact', head: true }).eq('application_status', 'pending'),
-        // Charts data
-        supabase.rpc('get_dashboard_charts'),
+      const [metricsResult, chartsResult] = await Promise.all([
+        supabase.rpc('admin_dashboard_metrics'),
+        supabase.rpc('admin_dashboard_charts'),
       ]);
 
-      if (ordersResult.error) throw ordersResult.error;
+      if (metricsResult.error) throw metricsResult.error;
       if (chartsResult.error) throw chartsResult.error;
 
-      const ordersData = ordersResult.data?.[0] || {};
-      const chartsData = chartsResult.data?.[0] || {};
+      const metricsData = metricsResult.data as unknown as Partial<RealtimeMetrics> | null;
+      const chartsData = chartsResult.data?.[0];
 
       setMetrics({
-        today_orders: ordersData.today_orders || 0,
-        today_order_value: ordersData.today_order_value || 0,
-        today_commission: ordersData.today_commission || 0,
-        active_vendors: vendorsResult.count || 0,
-        available_riders: ridersResult.count || 0,
-        pending_orders: ordersData.pending_orders || 0,
-        active_deliveries: assignmentsResult.count || 0,
-        pending_shop_applications: shopAppsResult.count || 0,
-        pending_rider_applications: riderAppsResult.count || 0,
-        orders_trend: chartsData.orders_trend || [],
-        revenue: chartsData.revenue || [],
-        order_status: chartsData.order_status || [],
-        top_shops: chartsData.top_shops || [],
-        weekly_comparison: chartsData.weekly_comparison || [],
+        today_orders: Number(metricsData?.today_orders ?? 0),
+        today_order_value: Number(metricsData?.today_order_value ?? 0),
+        today_commission: Number(metricsData?.today_commission ?? 0),
+        active_vendors: Number(metricsData?.active_vendors ?? 0),
+        available_riders: Number(metricsData?.available_riders ?? 0),
+        pending_orders: Number(metricsData?.pending_orders ?? 0),
+        active_deliveries: Number(metricsData?.active_deliveries ?? 0),
+        pending_shop_applications: Number(metricsData?.pending_shop_applications ?? 0),
+        pending_rider_applications: Number(metricsData?.pending_rider_applications ?? 0),
+        orders_trend: (chartsData?.orders_trend ?? []) as RealtimeMetrics['orders_trend'],
+        revenue: (chartsData?.revenue ?? []) as RealtimeMetrics['revenue'],
+        order_status: (chartsData?.order_status ?? []) as RealtimeMetrics['order_status'],
+        top_shops: (chartsData?.top_shops ?? []) as RealtimeMetrics['top_shops'],
+        weekly_comparison: (chartsData?.weekly_comparison ?? []) as RealtimeMetrics['weekly_comparison'],
       });
       
       setError(null);

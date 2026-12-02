@@ -59,7 +59,7 @@ function InventoryRow({ item, vendorId, canManage, commissionRate }: { item: Inv
         p_price: priceValue,
         p_stock_quantity: stockValue,
         p_is_active: isActive,
-        p_vendor_sku: sku.trim() || null,
+        p_vendor_sku: sku.trim() || undefined,
       });
       if (error) throw error;
       setMessage("Saved.");
@@ -179,14 +179,10 @@ export function VendorInventory({
       const { error } = await createClient().rpc("submit_vendor_product", {
         p_vendor_id: vendorId,
         p_product_id: selected.id,
-        p_product_name: null,
-        p_category_id: null,
-        p_brand: null,
-        p_model: null,
         p_unit: selected.unit,
         p_price: priceValue,
         p_stock_quantity: stockValue,
-        p_vendor_sku: selectedSku.trim() || null,
+        p_vendor_sku: selectedSku.trim() || undefined,
       });
       if (error) throw error;
       setSelected(null);
@@ -215,15 +211,13 @@ export function VendorInventory({
     try {
       const { error } = await createClient().rpc("submit_vendor_product", {
         p_vendor_id: vendorId,
-        p_product_id: null,
         p_product_name: newName.trim(),
         p_category_id: newCategoryId,
-        p_brand: newBrand.trim() || null,
-        p_model: newModel.trim() || null,
+        p_brand: newBrand.trim() || undefined,
+        p_model: newModel.trim() || undefined,
         p_unit: newUnit.trim() || "each",
         p_price: priceValue,
         p_stock_quantity: stockValue,
-        p_vendor_sku: null,
       });
       if (error) throw error;
       setNewName(""); setNewCategoryId(""); setNewBrand(""); setNewModel(""); setNewUnit("each"); setNewPrice(""); setNewStock("");

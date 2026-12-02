@@ -17,10 +17,10 @@ export async function approveRider(userId: string) {
   
   if (profile?.role !== "admin") throw new Error("Forbidden");
 
-  const { error } = await supabase
-    .from("riders")
-    .update({ application_status: "approved", approved_at: new Date().toISOString() })
-    .eq("user_id", userId);
+  const { error } = await supabase.rpc("review_rider_application", {
+    p_rider_id: userId,
+    p_decision: "approved",
+  });
 
   if (error) throw error;
 
@@ -44,10 +44,10 @@ export async function rejectRider(userId: string, reason?: string) {
   
   if (profile?.role !== "admin") throw new Error("Forbidden");
 
-  const { error } = await supabase
-    .from("riders")
-    .update({ application_status: "rejected", rejected_at: new Date().toISOString() })
-    .eq("user_id", userId);
+  const { error } = await supabase.rpc("review_rider_application", {
+    p_rider_id: userId,
+    p_decision: "rejected",
+  });
 
   if (error) throw error;
 
@@ -71,10 +71,10 @@ export async function updateRiderStatus(userId: string, status: "offline" | "ava
   
   if (profile?.role !== "admin") throw new Error("Forbidden");
 
-  const { error } = await supabase
-    .from("riders")
-    .update({ status })
-    .eq("user_id", userId);
+  const { error } = await supabase.rpc("admin_set_rider_status", {
+    p_rider_id: userId,
+    p_status: status,
+  });
 
   if (error) throw error;
 

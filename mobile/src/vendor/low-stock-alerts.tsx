@@ -62,9 +62,8 @@ export function LowStockProvider({ children }: { children: ReactNode }) {
     setLoading(true);
     setError(null);
     try {
-      // Get vendor's shop
       const { data: shop, error: shopError } = await supabase
-        .from('shops')
+        .from('vendors')
         .select('id')
         .eq('owner_id', session.user.id)
         .maybeSingle();

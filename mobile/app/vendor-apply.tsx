@@ -27,9 +27,9 @@ export default function VendorApplyScreen() {
     setSaving(true); setError(''); setSuccess('');
     try {
       const { error: rpcError } = await supabase.rpc('apply_for_vendor_shop', {
-        p_name: shopName.trim(), p_phone: phone.trim(), p_email: session.user.email ?? null,
-        p_address_line: address.trim(), p_city: city.trim(), p_district: district.trim() || null,
-        p_province: province.trim() || null, p_description: description.trim() || null,
+        p_name: shopName.trim(), p_phone: phone.trim(), p_email: session.user.email ?? '',
+        p_address_line: address.trim(), p_city: city.trim(), p_district: district.trim(),
+        p_province: province.trim(), p_description: description.trim(),
         p_latitude: point.latitude, p_longitude: point.longitude,
       });
       if (rpcError) throw rpcError;

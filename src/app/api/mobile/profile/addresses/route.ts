@@ -14,8 +14,8 @@ export async function GET(request: NextRequest) {
     }
     
     const { data: addresses } = await supabase
-      .from("customer_addresses")
-      .select("id, label, address_line, city, district, province, location, is_default, created_at")
+      .from("addresses")
+      .select("id, label, recipient_name, phone, address_line, city, district, province, location, is_default, created_at")
       .eq("user_id", user.id)
       .order("is_default", { ascending: false });
     
@@ -45,43 +45,57 @@ export async function POST(request: NextRequest) {
     }
     
     const body = await request.json();
-    const { label, address_line, city, district, province, lat, lng, is_default } = body;
-    
-    if (!label || !address_line || !city) {
+    const {
+      label,
+      recipient_name,
+      phone,
+      address_line,
+      city,
+      district = "",
+      province = "",
+      lat,
+      lng,
+      is_default = false,
+    } = body;
+
+    if (
+      !recipient_name ||
+      !phone ||
+      !address_line ||
+      !city ||
+      lat === undefined || lat === null || lat === "" ||
+      lng === undefined || lng === null || lng === "" ||
+      !Number.isFinite(Number(lat)) ||
+      !Number.isFinite(Number(lng)) ||
+      Number(lat) < -90 || Number(lat) > 90 ||
+      Number(lng) < -180 || Number(lng) > 180
+    ) {
       return NextResponse.json(
-        { success: false, error: "Label, address line, and city required" },
+        { success: false, error: "Name, phone, address, city, and map location are required" },
         { status: 400 }
       );
     }
-    
-    // If this is default, unset other defaults
-    if (is_default) {
-      await supabase
-        .from("customer_addresses")
-        .update({ is_default: false })
-        .eq("user_id", user.id);
-    }
-    
-    const location = lat && lng 
-      ? `POINT(${lng} ${lat})` 
-      : null;
-    
-    const { data: address, error } = await supabase
-      .from("customer_addresses")
-      .insert({
-        user_id: user.id,
-        label,
-        address_line,
-        city,
-        district,
-        province,
-        location,
-        is_default: is_default || false,
-      })
-      .select()
-      .single();
-    
+
+    const { data: addressId, error } = await supabase.rpc("create_customer_address", {
+      p_label: String(label ?? "Home"),
+      p_recipient_name: String(recipient_name),
+      p_phone: String(phone),
+      p_address_line: String(address_line),
+      p_city: String(city),
+      p_district: district == null ? "" : String(district),
+      p_province: province == null ? "" : String(province),
+      p_latitude: Number(lat),
+      p_longitude: Number(lng),
+      p_is_default: Boolean(is_default),
+    });
     if (error) throw error;
+
+    const { data: address, error: readError } = await supabase
+      .from("addresses")
+      .select("id, label, recipient_name, phone, address_line, city, district, province, location, is_default, created_at")
+      .eq("id", addressId)
+      .single();
+    if (readError) throw readError;
     
     return NextResponse.json({
       success: true,

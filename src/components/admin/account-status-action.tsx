@@ -13,7 +13,20 @@ export function RiderStatusAction({ riderId, status }: { riderId: string; status
   return <StatusButton label={status === "suspended" ? "Reinstate" : "Suspend rider"} rpc="admin_set_rider_status" args={{ p_rider_id: riderId, p_status: next }} />;
 }
 
-function StatusButton({ label, rpc, args }: { label: string; rpc: "admin_set_vendor_status" | "admin_set_rider_status"; args: Record<string, string> }) {
+type StatusButtonProps =
+  | {
+      label: string;
+      rpc: "admin_set_vendor_status";
+      args: { p_vendor_id: string; p_status: "active" | "suspended" };
+    }
+  | {
+      label: string;
+      rpc: "admin_set_rider_status";
+      args: { p_rider_id: string; p_status: "offline" | "available" | "busy" | "suspended" };
+    };
+
+function StatusButton(props: StatusButtonProps) {
+  const { label } = props;
   const router = useRouter();
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState("");
@@ -21,7 +34,10 @@ function StatusButton({ label, rpc, args }: { label: string; rpc: "admin_set_ven
   async function update() {
     setSaving(true); setMessage("");
     try {
-      const { error } = await createClient().rpc(rpc, args);
+      const supabase = createClient();
+      const { error } = props.rpc === "admin_set_vendor_status"
+        ? await supabase.rpc(props.rpc, props.args)
+        : await supabase.rpc(props.rpc, props.args);
       if (error) throw error;
       setMessage("Updated"); router.refresh();
     } catch (error) {

@@ -31,55 +31,10 @@ export async function bulkApproveProducts(submissionIds: string[]): Promise<Bulk
 
   for (const submissionId of submissionIds) {
     try {
-      // Get the submission first
-      const { data: submission } = await supabase
-        .from("vendor_product_submissions")
-        .select("*")
-        .eq("id", submissionId)
-        .maybeSingle();
-
-      if (!submission) throw new Error("Submission not found");
-
-      // If there's already a product_id, update it; otherwise create new product
-      if (submission.product_id) {
-        const { error } = await supabase
-          .from("products")
-          .update({ is_active: true })
-          .eq("id", submission.product_id);
-        if (error) throw error;
-      } else {
-        // Create new catalog product
-        const { data: product, error } = await supabase
-          .from("products")
-          .insert({
-            category_id: submission.category_id,
-            name: submission.product_name,
-            slug: submission.product_name.toLowerCase().replace(/[^a-z0-9]+/g, "-"),
-            brand: submission.brand,
-            model: submission.model,
-            unit: submission.unit,
-            price: submission.price,
-            stock_quantity: submission.stock_quantity,
-            is_active: true,
-            vendor_id: submission.vendor_id,
-          })
-          .select()
-          .single();
-        
-        if (error) throw error;
-
-        // Update submission with product_id
-        await supabase
-          .from("vendor_product_submissions")
-          .update({ product_id: product.id })
-          .eq("id", submissionId);
-      }
-
-      // Mark submission as approved
-      const { error } = await supabase
-        .from("vendor_product_submissions")
-        .update({ status: "approved", reviewed_at: new Date().toISOString() })
-        .eq("id", submissionId);
+      const { error } = await supabase.rpc("admin_review_vendor_product", {
+        p_submission_id: submissionId,
+        p_approve: true,
+      });
 
       if (error) throw error;
       result.successCount++;
@@ -104,10 +59,11 @@ export async function bulkRejectProducts(submissionIds: string[], reason?: strin
 
   for (const submissionId of submissionIds) {
     try {
-      const { error } = await supabase
-        .from("vendor_product_submissions")
-        .update({ status: "rejected", rejection_reason: reason, reviewed_at: new Date().toISOString() })
-        .eq("id", submissionId);
+      const { error } = await supabase.rpc("admin_review_vendor_product", {
+        p_submission_id: submissionId,
+        p_approve: false,
+        p_admin_note: reason ?? undefined,
+      });
 
       if (error) throw error;
       result.successCount++;
@@ -131,10 +87,10 @@ export async function bulkToggleProductStatus(productIds: string[], isActive: bo
 
   for (const productId of productIds) {
     try {
-      const { error } = await supabase
-        .from("products")
-        .update({ is_active: isActive })
-        .eq("id", productId);
+      const { error } = await supabase.rpc("admin_set_vendor_product_status", {
+        p_vendor_product_id: productId,
+        p_is_active: isActive,
+      });
 
       if (error) throw error;
       result.successCount++;

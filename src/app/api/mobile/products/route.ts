@@ -16,6 +16,37 @@ interface NearbyProduct {
   rank: number;
 }
 
+interface BrowseVendor {
+  id: string;
+  name: string;
+  slug: string;
+  address_line: string;
+  city: string;
+  base_delivery_fee: number;
+  estimated_delivery_minutes: number;
+}
+
+interface BrowseVendorProduct {
+  vendor_id: string;
+  price: number | string;
+  stock_quantity: number;
+  reserved_quantity: number;
+  is_active: boolean;
+  approval_status: string;
+  vendors: BrowseVendor | BrowseVendor[] | null;
+}
+
+interface BrowseProduct {
+  id: string;
+  name: string;
+  slug: string;
+  description: string | null;
+  brand: string | null;
+  model: string | null;
+  unit: string;
+  vendor_products: BrowseVendorProduct[];
+}
+
 export async function GET(request: NextRequest) {
   try {
     const supabase = await createClient();
@@ -36,12 +67,12 @@ export async function GET(request: NextRequest) {
     if (search && search.trim()) {
       const { data, error } = await supabase.rpc('search_products_fulltext', {
         p_query: search.trim(),
-        p_latitude: lat ? parseFloat(lat) : null,
-        p_longitude: lng ? parseFloat(lng) : null,
+        p_latitude: lat ? parseFloat(lat) : undefined,
+        p_longitude: lng ? parseFloat(lng) : undefined,
         p_radius_meters: radius,
-        p_category_id: category || null,
-        p_min_price: minPrice,
-        p_max_price: maxPrice,
+        p_category_id: category || undefined,
+        p_min_price: minPrice ?? undefined,
+        p_max_price: maxPrice ?? undefined,
         p_in_stock_only: inStockOnly,
         p_limit: limit,
         p_offset: offset,
@@ -97,7 +128,9 @@ export async function GET(request: NextRequest) {
           vendor_sku,
           price,
           stock_quantity,
+          reserved_quantity,
           is_active,
+          approval_status,
           vendors!inner (
             id,
             name,
@@ -114,6 +147,7 @@ export async function GET(request: NextRequest) {
       `)
       .eq("is_active", true)
       .eq("vendor_products.is_active", true)
+      .eq("vendor_products.approval_status", "approved")
       .eq("vendor_products.vendors.status", "active");
     
     if (category) {
@@ -125,24 +159,32 @@ export async function GET(request: NextRequest) {
     
     if (error) throw error;
     
-    const transformedProducts = (products as any[] || []).map(product => {
+    const transformedProducts = ((products ?? []) as unknown as BrowseProduct[]).map(product => {
       const vendorProducts = product.vendor_products || [];
       const vendors = vendorProducts
-        .filter(vp => vp.vendors && vp.vendors.length > 0)
-        .map(vp => {
-          const vendor = vp.vendors![0];
-          return {
+        .filter(vp => vp.is_active && vp.approval_status === "approved")
+        .flatMap(vp => {
+          const vendor = Array.isArray(vp.vendors) ? vp.vendors[0] : vp.vendors;
+          if (!vendor) return [];
+          const availableStock = Math.max(0, Number(vp.stock_quantity) - Number(vp.reserved_quantity));
+          const price = Number(vp.price);
+          return [{
             id: vendor.id,
             name: vendor.name,
             slug: vendor.slug,
             address: vendor.address_line,
             city: vendor.city,
-            price: parseFloat(vp.price as string),
-            stock: vp.stock_quantity,
+            price,
+            stock: availableStock,
             deliveryFee: vendor.base_delivery_fee,
             estimatedDelivery: vendor.estimated_delivery_minutes,
-          };
-        });
+          }];
+        })
+        .filter(vendor =>
+          (!inStockOnly || vendor.stock > 0) &&
+          (minPrice === null || vendor.price >= minPrice) &&
+          (maxPrice === null || vendor.price <= maxPrice)
+        );
       
       return {
         id: product.id,
@@ -158,7 +200,7 @@ export async function GET(request: NextRequest) {
           : null,
         inStock: vendors.some(v => v.stock > 0),
       };
-    });
+    }).filter(product => product.vendors.length > 0);
     
     return NextResponse.json({
       success: true,

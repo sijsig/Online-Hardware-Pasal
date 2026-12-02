@@ -18,34 +18,26 @@ type Category = {
 type Product = {
   id: string;
   category_id: string | null;
-  vendor_id: string | null;
   name: string;
   slug: string;
   brand: string | null;
   model: string | null;
   unit: string;
-  price: number;
-  stock_quantity: number;
   is_active: boolean;
   description: string | null;
-  images: string[] | null;
-  specifications: Record<string, any> | null;
   created_at: string;
   updated_at: string;
 };
 
-type Vendor = {
+type VendorListing = {
   id: string;
-  name: string;
-  phone: string | null;
-  email: string | null;
-  address_line: string;
-  city: string;
-  district: string | null;
-  province: string | null;
-  status: string;
-  gst_number: string | null;
-  pan_number: string | null;
+  vendor_id: string;
+  price: number;
+  stock_quantity: number;
+  reserved_quantity: number;
+  is_active: boolean;
+  approval_status: string;
+  vendors: { id: string; name: string; phone: string | null; status: string } | null;
 };
 
 type Order = {
@@ -58,12 +50,10 @@ type Order = {
 
 type OrderItem = {
   id: string;
-  order_id: string;
-  product_id: string;
   quantity: number;
-  unit_price: number;
-  total: number;
-  orders: Order[];
+  unit_price_snapshot: number;
+  line_total: number;
+  orders: Order | Order[] | null;
 };
 
 async function getProduct(productId: string): Promise<Product | null> {
@@ -87,15 +77,14 @@ async function getCategory(categoryId: string | null): Promise<Category | null> 
   return data as Category | null;
 }
 
-async function getVendor(vendorId: string | null): Promise<Vendor | null> {
-  if (!vendorId) return null;
+async function getVendorListings(productId: string): Promise<VendorListing[]> {
   const supabase = await createClient();
   const { data } = await supabase
-    .from("vendors")
-    .select("id, name, phone, email, address_line, city, district, province, status, gst_number, pan_number")
-    .eq("id", vendorId)
-    .maybeSingle();
-  return data as Vendor | null;
+    .from("vendor_products")
+    .select("id,vendor_id,price,stock_quantity,reserved_quantity,is_active,approval_status,vendors(id,name,phone,status)")
+    .eq("product_id", productId)
+    .order("created_at", { ascending: false });
+  return (data as unknown as VendorListing[]) ?? [];
 }
 
 async function getOrderItems(productId: string): Promise<OrderItem[]> {
@@ -104,12 +93,11 @@ async function getOrderItems(productId: string): Promise<OrderItem[]> {
     .from("order_items")
     .select(`
       id,
-      order_id,
-      product_id,
       quantity,
-      unit_price,
-      total,
-      orders:order_id (
+      unit_price_snapshot,
+      line_total,
+      vendor_products!inner(product_id),
+      orders!inner (
         id,
         status,
         created_at,
@@ -117,11 +105,11 @@ async function getOrderItems(productId: string): Promise<OrderItem[]> {
         total
       )
     `)
-    .eq("product_id", productId)
+    .eq("vendor_products.product_id", productId)
     .order("created_at", { ascending: false })
     .limit(50);
   
-  return (data as OrderItem[]) ?? [];
+  return (data as unknown as OrderItem[]) ?? [];
 }
 
 async function getVendorNames(vendorIds: string[]) {
@@ -138,9 +126,12 @@ const statusConfig = {
   pending: { label: "Pending", className: "bg-yellow-100 text-yellow-700", icon: "⏳" },
   confirmed: { label: "Confirmed", className: "bg-blue-100 text-blue-700", icon: "✅" },
   preparing: { label: "Preparing", className: "bg-purple-100 text-purple-700", icon: "📦" },
-  delivering: { label: "Delivering", className: "bg-orange-100 text-orange-700", icon: "🚚" },
+  ready_for_pickup: { label: "Ready for pickup", className: "bg-indigo-100 text-indigo-700", icon: "📦" },
+  picked_up: { label: "Picked up", className: "bg-orange-100 text-orange-700", icon: "🚚" },
+  out_for_delivery: { label: "Out for delivery", className: "bg-orange-100 text-orange-700", icon: "🚚" },
   delivered: { label: "Delivered", className: "bg-green-100 text-green-700", icon: "📦" },
   cancelled: { label: "Cancelled", className: "bg-red-100 text-red-700", icon: "❌" },
+  rejected: { label: "Rejected", className: "bg-red-100 text-red-700", icon: "❌" },
 } as const;
 
 function formatPrice(price: number) {
@@ -165,20 +156,22 @@ export default async function ProductDetailPage({ params }: { params: Promise<{ 
     redirect("/admin/products");
   }
 
-  const [category, vendor, orderItems] = await Promise.all([
+  const [category, vendorListings, orderItems] = await Promise.all([
     getCategory(product.category_id),
-    getVendor(product.vendor_id),
+    getVendorListings(productId),
     getOrderItems(productId),
   ]);
 
   const vendorNames = await getVendorNames(
-    orderItems.map(o => o.orders[0]?.vendor_id).filter(Boolean)
+    orderItems
+      .map((item) => (Array.isArray(item.orders) ? item.orders[0] : item.orders)?.vendor_id)
+      .filter((id): id is string => Boolean(id))
   );
 
   const stats = {
     totalOrders: orderItems.length,
     totalQuantitySold: orderItems.reduce((sum, item) => sum + item.quantity, 0),
-    totalRevenue: orderItems.reduce((sum, item) => sum + Number(item.total), 0),
+    totalRevenue: orderItems.reduce((sum, item) => sum + Number(item.line_total), 0),
   };
 
   return (
@@ -231,24 +224,6 @@ export default async function ProductDetailPage({ params }: { params: Promise<{ 
       <div className="grid gap-6 lg:grid-cols-3">
         {/* Left Column - Product Info */}
         <div className="lg:col-span-2 space-y-6">
-          {/* Product Images */}
-          {(product.images && product.images.length > 0) && (
-            <section className="rounded-xl border border-gray-200 bg-white p-6">
-              <h2 className="text-lg font-semibold text-gray-900 mb-4">Product Images</h2>
-              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                {product.images.map((image, index) => (
-                  <div key={index} className="relative aspect-square rounded-lg border border-gray-200 overflow-hidden">
-                    <img
-                      src={image}
-                      alt={`${product.name} - Image ${index + 1}`}
-                      className="w-full h-full object-cover"
-                    />
-                  </div>
-                ))}
-              </div>
-            </section>
-          )}
-
           {/* Basic Information */}
           <section className="rounded-xl border border-gray-200 bg-white p-6">
             <h2 className="text-lg font-semibold text-gray-900 mb-4">Basic Information</h2>
@@ -282,15 +257,8 @@ export default async function ProductDetailPage({ params }: { params: Promise<{ 
                 <dd className="mt-1 text-gray-900">{product.unit}</dd>
               </div>
               <div>
-                <dt className="text-sm text-gray-500">Price</dt>
-                <dd className="mt-1 text-xl font-bold text-gray-900">{formatPrice(product.price)}</dd>
-              </div>
-              <div>
-                <dt className="text-sm text-gray-500">Stock Quantity</dt>
-                <dd className={`mt-1 text-xl font-bold ${product.stock_quantity < 10 ? "text-red-600" : "text-gray-900"}`}>
-                  {product.stock_quantity}
-                  {product.stock_quantity < 10 && <span className="ml-2 text-sm text-red-600">⚠ Low Stock</span>}
-                </dd>
+                <dt className="text-sm text-gray-500">Vendor listings</dt>
+                <dd className="mt-1 text-xl font-bold text-gray-900">{vendorListings.length}</dd>
               </div>
               <div>
                 <dt className="text-sm text-gray-500">Status</dt>
@@ -312,21 +280,6 @@ export default async function ProductDetailPage({ params }: { params: Promise<{ 
                   <p key={i}>{paragraph}</p>
                 ))}
               </div>
-            </section>
-          )}
-
-          {/* Specifications */}
-          {product.specifications && Object.keys(product.specifications).length > 0 && (
-            <section className="rounded-xl border border-gray-200 bg-white p-6">
-              <h2 className="text-lg font-semibold text-gray-900 mb-4">Specifications</h2>
-              <dl className="grid gap-4 sm:grid-cols-2">
-                {Object.entries(product.specifications).map(([key, value]) => (
-                  <div key={key}>
-                    <dt className="text-sm text-gray-500 capitalize">{key.replace(/_/g, " ")}</dt>
-                    <dd className="mt-1 text-gray-900">{String(value)}</dd>
-                  </div>
-                ))}
-              </dl>
             </section>
           )}
 
@@ -355,7 +308,7 @@ export default async function ProductDetailPage({ params }: { params: Promise<{ 
                       </thead>
                       <tbody>
                         {orderItems.map((item) => {
-                          const order = item.orders[0];
+                          const order = Array.isArray(item.orders) ? item.orders[0] : item.orders;
                           return (
                             <tr key={item.id} className="hover:bg-gray-50">
                               <td className="px-6 py-4">
@@ -367,8 +320,8 @@ export default async function ProductDetailPage({ params }: { params: Promise<{ 
                                 {order ? vendorNames.get(order.vendor_id) || "Unknown" : "Unknown"}
                               </td>
                               <td className="px-6 py-4 font-medium text-gray-900">{item.quantity}</td>
-                              <td className="px-6 py-4 text-gray-900">{formatPrice(item.unit_price)}</td>
-                              <td className="px-6 py-4 font-medium text-gray-900">{formatPrice(item.total)}</td>
+                              <td className="px-6 py-4 text-gray-900">{formatPrice(Number(item.unit_price_snapshot))}</td>
+                              <td className="px-6 py-4 font-medium text-gray-900">{formatPrice(Number(item.line_total))}</td>
                               <td className="px-6 py-4">
                                 <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${order ? statusConfig[order.status as keyof typeof statusConfig]?.className || "bg-gray-100 text-gray-700" : "bg-gray-100 text-gray-700"}`}>
                                   {order ? statusConfig[order.status as keyof typeof statusConfig]?.icon : ""}
@@ -392,68 +345,22 @@ export default async function ProductDetailPage({ params }: { params: Promise<{ 
 
         {/* Right Column - Sidebar */}
         <div className="space-y-6">
-          {/* Vendor Info */}
-          {vendor && (
-            <section className="rounded-xl border border-gray-200 bg-white p-6">
-              <h2 className="text-lg font-semibold text-gray-900 mb-4">Shop Information</h2>
+          <section className="rounded-xl border border-gray-200 bg-white p-6">
+            <h2 className="text-lg font-semibold text-gray-900 mb-4">Vendor Listings</h2>
+            {vendorListings.length ? (
               <div className="space-y-4">
-                <div>
-                  <dt className="text-sm text-gray-500">Shop Name</dt>
-                  <dd className="mt-1 font-medium text-gray-900">{vendor.name}</dd>
-                </div>
-                <div>
-                  <dt className="text-sm text-gray-500">Contact</dt>
-                  <dd className="mt-1 text-sm text-gray-900">
-                    {vendor.phone || "No phone"}
-                    {vendor.email && (
-                      <>
-                        <br />
-                        <span className="text-gray-500">{vendor.email}</span>
-                      </>
-                    )}
-                  </dd>
-                </div>
-                <div>
-                  <dt className="text-sm text-gray-500">Address</dt>
-                  <dd className="mt-1 text-sm text-gray-900">
-                    {vendor.address_line}, {vendor.city}
-                    {vendor.district && (
-                      <>
-                        <span className="mx-1">·</span>
-                        {vendor.district}
-                      </>
-                    )}
-                    {vendor.province && (
-                      <>
-                        <span className="mx-1">·</span>
-                        {vendor.province}
-                      </>
-                    )}
-                  </dd>
-                </div>
-                <div>
-                  <dt className="text-sm text-gray-500">Status</dt>
-                  <dd className="mt-1">
-                    <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-700">
-                      {vendor.status}
-                    </span>
-                  </dd>
-                </div>
-                {vendor.gst_number && (
-                  <div>
-                    <dt className="text-sm text-gray-500">GST Number</dt>
-                    <dd className="mt-1 font-mono text-sm text-gray-900">{vendor.gst_number}</dd>
+                {vendorListings.map((listing) => (
+                  <div key={listing.id} className="border-b border-gray-100 pb-3 last:border-0 last:pb-0">
+                    <Link href={`/admin/shops/${listing.vendor_id}`} className="font-medium text-orange-600 hover:text-orange-700">
+                      {listing.vendors?.name ?? "Vendor"}
+                    </Link>
+                    <p className="mt-1 text-sm text-gray-600">{formatPrice(Number(listing.price))} · {Math.max(0, listing.stock_quantity - listing.reserved_quantity)} available</p>
+                    <p className="mt-1 text-xs text-gray-500">{listing.approval_status} · {listing.is_active ? "Active" : "Hidden"} · vendor {listing.vendors?.status ?? "unknown"}</p>
                   </div>
-                )}
-                {vendor.pan_number && (
-                  <div>
-                    <dt className="text-sm text-gray-500">PAN Number</dt>
-                    <dd className="mt-1 font-mono text-sm text-gray-900">{vendor.pan_number}</dd>
-                  </div>
-                )}
+                ))}
               </div>
-            </section>
-          )}
+            ) : <p className="text-sm text-gray-500">No vendors currently list this catalog product.</p>}
+          </section>
 
           {/* Product Stats */}
           <section className="rounded-xl border border-gray-200 bg-white p-6">
@@ -472,9 +379,9 @@ export default async function ProductDetailPage({ params }: { params: Promise<{ 
                 <dd className="font-semibold text-gray-900">{formatPrice(stats.totalRevenue)}</dd>
               </div>
               <div className="flex justify-between border-t border-gray-100 pt-4">
-                <dt className="text-gray-500">Current Stock</dt>
-                <dd className={`font-semibold ${product.stock_quantity < 10 ? "text-red-600" : "text-gray-900"}`}>
-                  {product.stock_quantity}
+                <dt className="text-gray-500">Active Listings</dt>
+                <dd className="font-semibold text-gray-900">
+                  {vendorListings.filter((listing) => listing.is_active && listing.approval_status === "approved" && listing.vendors?.status === "active").length}
                 </dd>
               </div>
             </dl>

@@ -15,14 +15,14 @@ export async function GET(request: NextRequest) {
     
     const { data: profile } = await supabase
       .from("profiles")
-      .select("id, email, full_name, role, phone, avatar_url, created_at")
+      .select("id, full_name, role, phone, created_at")
       .eq("id", user.id)
       .single();
     
     // Get addresses
     const { data: addresses } = await supabase
-      .from("customer_addresses")
-      .select("id, label, address_line, city, district, province, location, is_default")
+      .from("addresses")
+      .select("id, label, recipient_name, phone, address_line, city, district, province, location, is_default")
       .eq("user_id", user.id)
       .order("is_default", { ascending: false });
     
@@ -38,7 +38,7 @@ export async function GET(request: NextRequest) {
         user: {
           id: user.id,
           email: user.email,
-          ...profile,
+          ...(profile ?? {}),
         },
         addresses: addresses || [],
         stats: {

@@ -72,7 +72,7 @@ export function VendorOrders({
       const { error } = await createClient().rpc("vendor_update_order_status", {
         p_order_id: order.id,
         p_next_status: status,
-        p_note: status === "rejected" ? "Rejected by shop" : null,
+        p_note: status === "rejected" ? "Rejected by shop" : undefined,
       });
       if (error) throw error;
       setMessage(`Order ${order.id.slice(0, 8).toUpperCase()} updated to ${statusLabel(status)}.`);

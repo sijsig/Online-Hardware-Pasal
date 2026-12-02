@@ -13,16 +13,15 @@ export type OrderStatus =
   | 'out_for_delivery'
   | 'delivered'
   | 'cancelled'
-  | 'returned'
-  | 'disputed';
+  | 'rejected';
 
 export type RiderStatus = 'offline' | 'available' | 'busy' | 'suspended';
 export type RiderApplicationStatus = 'pending' | 'approved' | 'rejected';
 export type ShopStatus = 'pending' | 'active' | 'suspended' | 'rejected';
-export type DeliveryStatus = 'offered' | 'accepted' | 'picked_up' | 'delivered' | 'cancelled' | 'rejected';
-export type PaymentStatus = 'pending' | 'collected' | 'verified' | 'released' | 'disputed' | 'refunded';
-export type CommissionStatus = 'earned' | 'paid_out' | 'disputed' | 'adjusted';
-export type IncentiveStatus = 'earned' | 'paid_out' | 'disputed';
+export type DeliveryStatus = 'offered' | 'accepted' | 'declined' | 'picked_up' | 'delivered' | 'cancelled';
+export type PaymentStatus = 'pending' | 'authorized' | 'paid' | 'failed' | 'refunded' | 'voided';
+export type CommissionStatus = 'pending' | 'earned' | 'paid' | 'void';
+export type IncentiveStatus = 'earned' | 'paid' | 'void';
 export type VendorProductApproval = 'pending' | 'approved' | 'rejected';
 export type VehicleType = 'bike' | 'scooter' | 'bicycle' | 'van';
 export type UserRole = 'customer' | 'vendor_owner' | 'vendor_staff' | 'rider' | 'admin';
@@ -45,21 +44,6 @@ export interface NearestVendor {
   estimated_delivery_minutes: number;
 }
 
-export interface FindNearestRiderInput {
-  p_latitude: number;
-  p_longitude: number;
-  p_radius_km?: number;
-}
-
-export interface NearestRider {
-  rider_id: string;
-  rider_name: string;
-  vehicle_type: VehicleType;
-  distance_km: number;
-  rating: number;
-  total_deliveries: number;
-}
-
 export interface CalculateCommissionOutput {
   commission_amount: number;
   vendor_payout: number;
@@ -78,12 +62,14 @@ export interface AutoAssignRiderInput {
 
 export interface VendorConfirmOrderInput {
   p_order_id: string;
-  p_vendor_id: string;
+  p_next_status: OrderStatus;
+  p_note?: string;
 }
 
 export interface VendorReadyForPickupInput {
   p_order_id: string;
-  p_vendor_id: string;
+  p_next_status: OrderStatus;
+  p_note?: string;
 }
 
 export interface RiderPickupOrderInput {
@@ -102,19 +88,16 @@ export interface RiderDeliverOrderInput {
 
 export interface AdminVerifyPaymentInput {
   p_payment_id: string;
-  p_admin_id: string;
 }
 
 export interface AdminProcessVendorPayoutInput {
   p_commission_id: string;
-  p_admin_id: string;
-  p_payout_reference: string;
+  p_reference: string;
 }
 
 export interface AdminProcessRiderPayoutInput {
   p_incentive_id: string;
-  p_admin_id: string;
-  p_payout_reference: string;
+  p_reference: string;
 }
 
 export interface AdminDashboardMetrics {
@@ -130,7 +113,7 @@ export interface AdminDashboardMetrics {
 }
 
 export interface SearchNearbyProductsInput {
-  p_query?: string;
+  p_query: string;
   p_latitude: number;
   p_longitude: number;
   p_radius_meters?: number;
@@ -154,20 +137,11 @@ export interface NearbyProduct {
 // ===== TABLE ROW TYPES =====
 
 export interface Rider {
-  id: string;
   user_id: string;
-  vehicle_type: VehicleType;
-  vehicle_number: string | null;
-  license_number: string | null;
+  vehicle_type: VehicleType | null;
   status: RiderStatus;
-  current_latitude: number | null;
-  current_longitude: number | null;
-  last_location_update: string | null;
-  rating: number;
-  total_deliveries: number;
-  total_earnings: number;
-  is_verified: boolean;
-  verification_documents: Record<string, unknown>;
+  current_location: unknown;
+  location_updated_at: string | null;
   application_status: RiderApplicationStatus;
   created_at: string;
   updated_at: string;
@@ -176,23 +150,13 @@ export interface Rider {
 export interface DeliveryAssignment {
   id: string;
   order_id: string;
-  rider_id: string;
-  vendor_id: string;
+  rider_id: string | null;
   status: DeliveryStatus;
   offered_at: string;
   accepted_at: string | null;
   picked_up_at: string | null;
   delivered_at: string | null;
-  cancelled_at: string | null;
-  rejection_reason: string | null;
-  pickup_latitude: number | null;
-  pickup_longitude: number | null;
-  dropoff_latitude: number | null;
-  dropoff_longitude: number | null;
-  estimated_distance_km: number | null;
-  actual_distance_km: number | null;
-  incentive_amount: number;
-  created_at: string;
+  distance_to_vendor_meters: number | null;
   updated_at: string;
 }
 
@@ -201,15 +165,13 @@ export interface Payment {
   order_id: string;
   amount: number;
   currency: string;
-  method: string;
+  method: 'cash_on_delivery' | 'esewa' | 'khalti';
   status: PaymentStatus;
-  collected_by: string | null;
-  collected_at: string | null;
-  verified_by: string | null;
-  verified_at: string | null;
-  released_at: string | null;
-  collection_notes: string | null;
-  proof_image_url: string | null;
+  cash_collected_by: string | null;
+  cash_collected_at: string | null;
+  provider_reference: string | null;
+  provider_payload: Record<string, unknown> | null;
+  idempotency_key: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -219,15 +181,13 @@ export interface Commission {
   order_id: string;
   vendor_id: string;
   subtotal_snapshot: number;
-  commission_rate: number;
+  rate_snapshot: number;
   commission_amount: number;
   vendor_payout: number;
   status: CommissionStatus;
   payout_reference: string | null;
-  paid_out_at: string | null;
-  paid_out_by: string | null;
+  paid_at: string | null;
   created_at: string;
-  updated_at: string;
 }
 
 export interface RiderIncentive {
@@ -266,12 +226,12 @@ export interface VendorProduct {
   product_id: string;
   vendor_sku: string | null;
   price: number;
-  compare_at_price: number | null;
   stock_quantity: number;
   reserved_quantity: number;
+  cost_price: number | null;
+  currency: string;
   is_active: boolean;
   approval_status: VendorProductApproval;
-  admin_note: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -291,7 +251,9 @@ export interface VendorProductSubmission {
   status: VendorProductApproval;
   admin_note: string | null;
   created_at: string;
-  updated_at: string;
+  submitted_by: string;
+  reviewed_at: string | null;
+  reviewed_by: string | null;
 }
 
 export interface AuditLog {
@@ -313,26 +275,22 @@ export interface AuditLog {
 
 export interface OrderWithDetails {
   id: string;
-  buyer_id: string;
-  shop_id: string;
+  address_id: string | null;
+  customer_id: string;
+  vendor_id: string;
   status: OrderStatus;
+  commission_rate_snapshot: number;
   subtotal: number;
-  shipping_fee: number;
   total: number;
-  currency: string;
-  shipping_address: Record<string, unknown>;
+  delivery_address_snapshot: Record<string, unknown>;
   notes: string | null;
-  vendor_confirmed_at: string | null;
-  rider_assigned_at: string | null;
-  picked_up_at: string | null;
-  delivered_at: string | null;
   delivery_fee: number;
-  platform_fee: number;
-  cod_amount: number;
+  discount: number;
+  payment_method: 'cash_on_delivery' | 'esewa' | 'khalti';
+  payment_status: PaymentStatus;
   created_at: string;
   updated_at: string;
-  shop?: { id: string; name: string; latitude: number | null; longitude: number | null };
-  rider?: { id: string; user_id: string; vehicle_type: VehicleType };
+  vendor?: { id: string; name: string; address_line: string; city: string };
   assignment?: DeliveryAssignment;
   payment?: Payment;
   commission?: Commission;

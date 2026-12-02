@@ -31,14 +31,6 @@ type ShopDetail = {
   status: "pending" | "active" | "suspended" | "rejected";
   owner_id: string | null;
   created_at: string;
-  approved_at: string | null;
-  rejected_at: string | null;
-  rejection_reason: string | null;
-  gst_number: string | null;
-  pan_number: string | null;
-  bank_account: string | null;
-  bank_ifsc: string | null;
-  suspended_at: string | null;
 };
 
 type Owner = {
@@ -52,14 +44,20 @@ type Owner = {
 type Product = {
   id: string;
   name: string;
-  slug: string;
   brand: string | null;
   model: string | null;
   unit: string;
   price: number;
   stock_quantity: number;
-  is_active: boolean;
-  created_at: string;
+};
+
+type PayoutAccount = {
+  account_name: string;
+  account_number: string;
+  bank_name: string;
+  bank_branch: string | null;
+  pan_number: string | null;
+  vat_number: string | null;
 };
 
 type Order = {
@@ -73,7 +71,7 @@ async function getShopDetail(shopId: string): Promise<ShopDetail | null> {
   const supabase = await createClient();
   const { data } = await supabase
     .from("vendors")
-    .select("*")
+    .select("id, name, phone, email, address_line, city, district, province, description, status, owner_id, created_at")
     .eq("id", shopId)
     .maybeSingle();
   return data as ShopDetail | null;
@@ -92,12 +90,33 @@ async function getOwner(ownerId: string): Promise<Owner | null> {
 async function getShopProducts(shopId: string): Promise<Product[]> {
   const supabase = await createClient();
   const { data } = await supabase
-    .from("products")
-    .select("id, name, slug, brand, model, unit, price, stock_quantity, is_active, created_at")
+    .from("vendor_products")
+    .select("id, price, stock_quantity, products!inner(name, brand, model, unit)")
     .eq("vendor_id", shopId)
     .order("created_at", { ascending: false })
     .limit(20);
-  return (data as Product[]) ?? [];
+  return (data ?? []).flatMap((listing) => {
+    const product = Array.isArray(listing.products) ? listing.products[0] : listing.products;
+    return product ? [{
+      id: listing.id,
+      name: product.name,
+      brand: product.brand,
+      model: product.model,
+      unit: product.unit,
+      price: listing.price,
+      stock_quantity: listing.stock_quantity,
+    }] : [];
+  }) as Product[];
+}
+
+async function getShopPayoutAccount(shopId: string): Promise<PayoutAccount | null> {
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from("vendor_payout_accounts")
+    .select("account_name, account_number, bank_name, bank_branch, pan_number, vat_number")
+    .eq("vendor_id", shopId)
+    .maybeSingle();
+  return data as PayoutAccount | null;
 }
 
 async function getShopOrders(shopId: string): Promise<Order[]> {
@@ -113,10 +132,11 @@ async function getShopOrders(shopId: string): Promise<Order[]> {
 
 export default async function ShopDetailPage({ params }: Props) {
   const { id } = await params;
-  const [shop, products, orders] = await Promise.all([
+  const [shop, products, orders, payoutAccount] = await Promise.all([
     getShopDetail(id),
     getShopProducts(id),
     getShopOrders(id),
+    getShopPayoutAccount(id),
   ]);
 
   if (!shop) notFound();
@@ -238,38 +258,19 @@ export default async function ShopDetailPage({ params }: Props) {
                 <dt className="text-sm text-gray-500">Email</dt>
                 <dd className="mt-1 font-medium text-gray-900">{shop.email || "Not provided"}</dd>
               </div>
-              {shop.gst_number && (
-                <div>
-                  <dt className="text-sm text-gray-500">GST Number</dt>
-                  <dd className="mt-1 font-mono text-sm text-gray-900">{shop.gst_number}</dd>
-                </div>
-              )}
-              {shop.pan_number && (
-                <div>
-                  <dt className="text-sm text-gray-500">PAN Number</dt>
-                  <dd className="mt-1 font-mono text-sm text-gray-900">{shop.pan_number}</dd>
-                </div>
-              )}
             </dl>
           </section>
 
           {/* Bank Details */}
-          {(shop.bank_account || shop.bank_ifsc) && (
+          {payoutAccount && (
             <section className="rounded-xl border border-gray-200 bg-white p-6">
               <h2 className="text-lg font-semibold text-gray-900 mb-4">Bank Details (for Payouts)</h2>
               <dl className="grid gap-4 sm:grid-cols-2">
-                {shop.bank_account && (
-                  <div>
-                    <dt className="text-sm text-gray-500">Account Number</dt>
-                    <dd className="mt-1 font-mono text-sm text-gray-900">{shop.bank_account}</dd>
-                  </div>
-                )}
-                {shop.bank_ifsc && (
-                  <div>
-                    <dt className="text-sm text-gray-500">IFSC Code</dt>
-                    <dd className="mt-1 font-mono text-sm text-gray-900">{shop.bank_ifsc}</dd>
-                  </div>
-                )}
+                <div><dt className="text-sm text-gray-500">Account Holder</dt><dd className="mt-1 text-gray-900">{payoutAccount.account_name}</dd></div>
+                <div><dt className="text-sm text-gray-500">Bank</dt><dd className="mt-1 text-gray-900">{payoutAccount.bank_name}{payoutAccount.bank_branch ? ` · ${payoutAccount.bank_branch}` : ""}</dd></div>
+                <div><dt className="text-sm text-gray-500">Account Number</dt><dd className="mt-1 font-mono text-sm text-gray-900">{payoutAccount.account_number}</dd></div>
+                {payoutAccount.pan_number && <div><dt className="text-sm text-gray-500">PAN Number</dt><dd className="mt-1 font-mono text-sm text-gray-900">{payoutAccount.pan_number}</dd></div>}
+                {payoutAccount.vat_number && <div><dt className="text-sm text-gray-500">VAT Registration</dt><dd className="mt-1 font-mono text-sm text-gray-900">{payoutAccount.vat_number}</dd></div>}
               </dl>
             </section>
           )}
@@ -417,54 +418,6 @@ export default async function ShopDetailPage({ params }: Props) {
                   </dd>
                 </div>
               </div>
-              {shop.approved_at && (
-                <div className="flex items-start gap-3">
-                  <div className="flex-shrink-0 w-8 h-8 rounded-full bg-green-100 flex items-center justify-center text-green-600 text-xs font-bold">2</div>
-                  <div>
-                    <dt className="text-sm text-gray-500">Approved</dt>
-                    <dd className="text-gray-900">
-                      {new Date(shop.approved_at).toLocaleString("en-NP", {
-                        dateStyle: "medium",
-                        timeStyle: "short",
-                        timeZone: "Asia/Kathmandu",
-                      })}
-                    </dd>
-                  </div>
-                </div>
-              )}
-              {shop.rejected_at && (
-                <div className="flex items-start gap-3">
-                  <div className="flex-shrink-0 w-8 h-8 rounded-full bg-red-100 flex items-center justify-center text-red-600 text-xs font-bold">2</div>
-                  <div>
-                    <dt className="text-sm text-gray-500">Rejected</dt>
-                    <dd className="text-gray-900">
-                      {new Date(shop.rejected_at).toLocaleString("en-NP", {
-                        dateStyle: "medium",
-                        timeStyle: "short",
-                        timeZone: "Asia/Kathmandu",
-                      })}
-                    </dd>
-                    {shop.rejection_reason && (
-                      <dd className="text-sm text-red-600 mt-1">Reason: {shop.rejection_reason}</dd>
-                    )}
-                  </div>
-                </div>
-              )}
-              {shop.suspended_at && (
-                <div className="flex items-start gap-3">
-                  <div className="flex-shrink-0 w-8 h-8 rounded-full bg-yellow-100 flex items-center justify-center text-yellow-600 text-xs font-bold">3</div>
-                  <div>
-                    <dt className="text-sm text-gray-500">Suspended</dt>
-                    <dd className="text-gray-900">
-                      {new Date(shop.suspended_at).toLocaleString("en-NP", {
-                        dateStyle: "medium",
-                        timeStyle: "short",
-                        timeZone: "Asia/Kathmandu",
-                      })}
-                    </dd>
-                  </div>
-                </div>
-              )}
             </dl>
           </section>
         </div>

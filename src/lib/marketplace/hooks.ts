@@ -10,7 +10,6 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import {
   // Client service functions (internal use only)
   findNearestVendor as findNearestVendorClient,
-  findNearestRider as findNearestRiderClient,
   calculateCommission as calculateCommissionClient,
   calculateRiderIncentive as calculateRiderIncentiveClient,
   autoAssignRider as autoAssignRiderClient,
@@ -33,7 +32,6 @@ import {
 // Types from types.ts
 import type {
   NearestVendor,
-  NearestRider,
   NearbyProduct,
   AdminDashboardMetrics,
   DeliveryAssignment,
@@ -125,17 +123,6 @@ export function useNearestVendors(
   );
 }
 
-/** Find nearest available riders */
-export function useNearestRiders(latitude: number | null, longitude: number | null, radiusKm = 10) {
-  return useAsync(
-    () =>
-      latitude && longitude
-        ? findNearestRiderClient({ p_latitude: latitude, p_longitude: longitude, p_radius_km: radiusKm })
-        : Promise.resolve([]),
-    [latitude, longitude, radiusKm]
-  );
-}
-
 /** Calculate commission for an order */
 export function useCommission(orderId: string | null) {
   return useAsync(
@@ -183,11 +170,11 @@ export function useVendorConfirmOrder() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<MarketplaceError | null>(null);
 
-  const confirm = useCallback(async (orderId: string, vendorId: string) => {
+  const confirm = useCallback(async (orderId: string, _vendorId: string) => {
     setLoading(true);
     setError(null);
     try {
-      await vendorConfirmOrderClient({ p_order_id: orderId, p_vendor_id: vendorId });
+      await vendorConfirmOrderClient({ p_order_id: orderId, p_next_status: 'confirmed' });
     } catch (e) {
       const err = e instanceof MarketplaceError ? e : new MarketplaceError(String(e), 'UNKNOWN');
       setError(err);
@@ -205,11 +192,11 @@ export function useVendorReadyForPickup() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<MarketplaceError | null>(null);
 
-  const ready = useCallback(async (orderId: string, vendorId: string) => {
+  const ready = useCallback(async (orderId: string, _vendorId: string) => {
     setLoading(true);
     setError(null);
     try {
-      await vendorReadyForPickupClient({ p_order_id: orderId, p_vendor_id: vendorId });
+      await vendorReadyForPickupClient({ p_order_id: orderId, p_next_status: 'ready_for_pickup' });
     } catch (e) {
       const err = e instanceof MarketplaceError ? e : new MarketplaceError(String(e), 'UNKNOWN');
       setError(err);
@@ -290,11 +277,11 @@ export function useAdminVerifyPayment() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<MarketplaceError | null>(null);
 
-  const verify = useCallback(async (paymentId: string, adminId: string) => {
+  const verify = useCallback(async (paymentId: string) => {
     setLoading(true);
     setError(null);
     try {
-      await adminVerifyPaymentClient({ p_payment_id: paymentId, p_admin_id: adminId });
+      await adminVerifyPaymentClient({ p_payment_id: paymentId });
     } catch (e) {
       const err = e instanceof MarketplaceError ? e : new MarketplaceError(String(e), 'UNKNOWN');
       setError(err);
@@ -312,11 +299,11 @@ export function useAdminProcessVendorPayout() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<MarketplaceError | null>(null);
 
-  const process = useCallback(async (commissionId: string, adminId: string, payoutReference: string) => {
+  const process = useCallback(async (commissionId: string, payoutReference: string) => {
     setLoading(true);
     setError(null);
     try {
-      await adminProcessVendorPayoutClient({ p_commission_id: commissionId, p_admin_id: adminId, p_payout_reference: payoutReference });
+      await adminProcessVendorPayoutClient({ p_commission_id: commissionId, p_reference: payoutReference });
     } catch (e) {
       const err = e instanceof MarketplaceError ? e : new MarketplaceError(String(e), 'UNKNOWN');
       setError(err);
@@ -334,11 +321,11 @@ export function useAdminProcessRiderPayout() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<MarketplaceError | null>(null);
 
-  const process = useCallback(async (incentiveId: string, adminId: string, payoutReference: string) => {
+  const process = useCallback(async (incentiveId: string, payoutReference: string) => {
     setLoading(true);
     setError(null);
     try {
-      await adminProcessRiderPayoutClient({ p_incentive_id: incentiveId, p_admin_id: adminId, p_payout_reference: payoutReference });
+      await adminProcessRiderPayoutClient({ p_incentive_id: incentiveId, p_reference: payoutReference });
     } catch (e) {
       const err = e instanceof MarketplaceError ? e : new MarketplaceError(String(e), 'UNKNOWN');
       setError(err);
@@ -370,7 +357,7 @@ export function useNearbyProducts(
     () =>
       latitude && longitude
         ? searchNearbyProductsClient({
-            p_query: query,
+            p_query: query ?? '',
             p_latitude: latitude,
             p_longitude: longitude,
             p_radius_meters: radiusMeters,
@@ -391,7 +378,7 @@ function isObjectWithId(value: unknown): value is Record<string, unknown> & { id
 /** Subscribe to vendor orders */
 export function useVendorOrdersRealtime(
   vendorId: string | null | undefined,
-  onNewOrder: (order: { id: string; shop_id: string }) => void
+  onNewOrder: (order: { id: string; vendor_id: string }) => void
 ) {
   useEffect(() => {
     if (!vendorId) return;
@@ -400,9 +387,9 @@ export function useVendorOrdersRealtime(
     let channel: RealtimeChannel | null = null;
     
     // Define callback with explicit type to avoid inference issues
-    const handlePayload = (payload: RealtimePostgresChangesPayload<{ id: string; shop_id: string }>) => {
-      if (isObjectWithId(payload.new) && 'shop_id' in payload.new) {
-        onNewOrder(payload.new as unknown as { id: string; shop_id: string });
+    const handlePayload = (payload: RealtimePostgresChangesPayload<{ id: string; vendor_id: string }>) => {
+      if (isObjectWithId(payload.new) && 'vendor_id' in payload.new) {
+        onNewOrder(payload.new as unknown as { id: string; vendor_id: string });
       }
     };
     

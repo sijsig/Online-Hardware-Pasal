@@ -15,19 +15,16 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 type RiderDetail = {
   user_id: string;
   vehicle_type: string | null;
-  license_number: string | null;
   status: "offline" | "available" | "busy" | "suspended";
   application_status: "pending" | "approved" | "rejected";
   created_at: string;
-  approved_at: string | null;
-  rejected_at: string | null;
 };
 
 type Delivery = {
   id: string;
   order_id: string;
   status: string;
-  created_at: string;
+  offered_at: string;
   picked_up_at: string | null;
   delivered_at: string | null;
 };
@@ -46,9 +43,9 @@ async function getRiderDeliveries(riderId: string): Promise<Delivery[]> {
   const supabase = await createClient();
   const { data } = await supabase
     .from("delivery_assignments")
-    .select("id, order_id, status, created_at, picked_up_at, delivered_at")
+    .select("id, order_id, status, offered_at, picked_up_at, delivered_at")
     .eq("rider_id", riderId)
-    .order("created_at", { ascending: false })
+    .order("offered_at", { ascending: false })
     .limit(20);
   return (data as Delivery[]) ?? [];
 }
@@ -57,7 +54,7 @@ async function getRiderProfile(riderId: string) {
   const supabase = await createClient();
   const { data } = await supabase
     .from("profiles")
-    .select("full_name, phone, email")
+    .select("full_name, phone")
     .eq("id", riderId)
     .maybeSingle();
   return data;
@@ -159,16 +156,8 @@ export default async function RiderDetailPage({ params }: Props) {
                 <dd className="mt-1 font-medium text-gray-900">{profile?.phone || "Not provided"}</dd>
               </div>
               <div>
-                <dt className="text-sm text-gray-500">Email</dt>
-                <dd className="mt-1 font-medium text-gray-900">{profile?.email || "Not provided"}</dd>
-              </div>
-              <div>
                 <dt className="text-sm text-gray-500">Vehicle</dt>
                 <dd className="mt-1 font-medium text-gray-900">{rider.vehicle_type || "Not specified"}</dd>
-              </div>
-              <div>
-                <dt className="text-sm text-gray-500">License</dt>
-                <dd className="mt-1 font-medium text-gray-900">{rider.license_number || "Not provided"}</dd>
               </div>
             </dl>
           </section>
@@ -190,36 +179,6 @@ export default async function RiderDetailPage({ params }: Props) {
                   </dd>
                 </div>
               </div>
-              {rider.approved_at && (
-                <div className="flex items-start gap-3">
-                  <div className="flex-shrink-0 w-8 h-8 rounded-full bg-green-100 flex items-center justify-center text-green-600 text-xs font-bold">2</div>
-                  <div>
-                    <dt className="text-sm text-gray-500">Approved</dt>
-                    <dd className="text-gray-900">
-                      {new Date(rider.approved_at).toLocaleString("en-NP", {
-                        dateStyle: "medium",
-                        timeStyle: "short",
-                        timeZone: "Asia/Kathmandu",
-                      })}
-                    </dd>
-                  </div>
-                </div>
-              )}
-              {rider.rejected_at && (
-                <div className="flex items-start gap-3">
-                  <div className="flex-shrink-0 w-8 h-8 rounded-full bg-red-100 flex items-center justify-center text-red-600 text-xs font-bold">2</div>
-                  <div>
-                    <dt className="text-sm text-gray-500">Rejected</dt>
-                    <dd className="text-gray-900">
-                      {new Date(rider.rejected_at).toLocaleString("en-NP", {
-                        dateStyle: "medium",
-                        timeStyle: "short",
-                        timeZone: "Asia/Kathmandu",
-                      })}
-                    </dd>
-                  </div>
-                </div>
-              )}
             </dl>
           </section>
 
@@ -237,7 +196,7 @@ export default async function RiderDetailPage({ params }: Props) {
                     <div>
                       <p className="font-mono text-sm text-gray-500">Order #{delivery.order_id.slice(0, 8).toUpperCase()}</p>
                       <p className="text-xs text-gray-400">
-                        {new Date(delivery.created_at).toLocaleString("en-NP", {
+                        {new Date(delivery.offered_at).toLocaleString("en-NP", {
                           dateStyle: "short",
                           timeStyle: "short",
                           timeZone: "Asia/Kathmandu",

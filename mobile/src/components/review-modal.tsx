@@ -2,20 +2,18 @@ import { useState, useEffect } from 'react';
 import { Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, View } from 'react-native';
 import { Link, router } from 'expo-router';
 import { AppButton, Card, Field, Notice, PageHeader, Screen } from '@/src/components/ui';
-import { supabase } from '@/src/lib/supabase';
 import { useAuth } from '@/src/auth/auth-provider';
+import { createReview, getProductReviews, getProductReviewSummary } from '@/src/reviews/useReviews';
 import { colors } from '@/src/theme';
 
 interface ReviewModalProps {
   productId: string;
   productName: string;
-  shopId: string;
-  orderId: string;
   onClose: () => void;
   onSuccess: () => void;
 }
 
-export function ReviewModal({ productId, productName, shopId, orderId, onClose, onSuccess }: ReviewModalProps) {
+export function ReviewModal({ productId, productName, onClose, onSuccess }: ReviewModalProps) {
   const { profile, session } = useAuth();
   const [rating, setRating] = useState(0);
   const [comment, setComment] = useState('');
@@ -28,14 +26,7 @@ export function ReviewModal({ productId, productName, shopId, orderId, onClose, 
 
     setLoading(true); setError('');
     try {
-      const { error } = await supabase.from('reviews').upsert({
-        product_id: productId,
-        buyer_id: session.user.id,
-        shop_id: shopId,
-        rating,
-        comment: comment.trim() || null,
-      }, { onConflict: 'product_id,buyer_id' });
-      if (error) throw error;
+      await createReview(productId, rating, comment);
       onSuccess();
       onClose();
     } catch (e: any) { setError(e.message); }
@@ -82,20 +73,17 @@ export function ReviewList({ productId }: { productId: string }) {
 
   useEffect(() => {
     let alive = true;
-    supabase.from('reviews')
-      .select('rating, comment, created_at, profiles(full_name)')
-      .eq('product_id', productId)
-      .order('created_at', { ascending: false })
-      .then(({ data, error }) => {
+    Promise.all([getProductReviews(productId, 20, 0), getProductReviewSummary(productId)])
+      .then(([data, summary]) => {
         if (!alive) return;
-        if (error) console.warn(error);
-        else {
-          setReviews(data ?? []);
-          const ratings = (data ?? []).map((r: any) => r.rating);
-          setAvgRating(ratings.length ? ratings.reduce((a, b) => a + b, 0) / ratings.length : 0);
-          setTotalReviews(ratings.length);
-        }
+        setReviews(data);
+        setAvgRating(summary.avg_rating);
+        setTotalReviews(summary.total_reviews);
         setLoading(false);
+      })
+      .catch((error: unknown) => {
+        if (alive) console.warn('Failed to load product reviews:', error);
+        if (alive) setLoading(false);
       });
     return () => { alive = false; };
   }, [productId]);
@@ -120,7 +108,7 @@ export function ReviewList({ productId }: { productId: string }) {
     {reviews.map((r: any) => (
       <Card key={r.created_at} style={{ gap: 6 }}>
         <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-          <Text style={{ fontWeight: '800' }}>{r.profiles?.full_name ?? 'Anonymous'}</Text>
+          <Text style={{ fontWeight: '800' }}>{r.buyer_name || 'Anonymous'}</Text>
           <Text style={{ color: colors.muted, fontSize: 12 }}>{new Date(r.created_at).toLocaleDateString()}</Text>
         </View>
         <View style={{ flexDirection: 'row', gap: 2 }}>

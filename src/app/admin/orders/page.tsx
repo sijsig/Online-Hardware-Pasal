@@ -21,6 +21,11 @@ type Order = {
   };
 };
 
+const orderStatuses = [
+  "pending", "confirmed", "preparing", "ready_for_pickup", "picked_up",
+  "out_for_delivery", "delivered", "cancelled", "rejected",
+] as const;
+
 type VendorMap = Map<string, string>;
 
 export default function OrdersPage() {
@@ -38,18 +43,24 @@ export default function OrdersPage() {
     { value: "pending", label: "Pending" },
     { value: "confirmed", label: "Confirmed" },
     { value: "preparing", label: "Preparing" },
-    { value: "delivering", label: "Delivering" },
+    { value: "ready_for_pickup", label: "Ready for pickup" },
+    { value: "picked_up", label: "Picked up" },
+    { value: "out_for_delivery", label: "Out for delivery" },
     { value: "delivered", label: "Delivered" },
     { value: "cancelled", label: "Cancelled" },
+    { value: "rejected", label: "Rejected" },
   ];
 
   const statusConfig = {
     pending: { label: "Pending", className: "bg-yellow-100 text-yellow-700" },
     confirmed: { label: "Confirmed", className: "bg-blue-100 text-blue-700" },
     preparing: { label: "Preparing", className: "bg-purple-100 text-purple-700" },
-    delivering: { label: "Delivering", className: "bg-orange-100 text-orange-700" },
+    ready_for_pickup: { label: "Ready for pickup", className: "bg-indigo-100 text-indigo-700" },
+    picked_up: { label: "Picked up", className: "bg-orange-100 text-orange-700" },
+    out_for_delivery: { label: "Out for delivery", className: "bg-orange-100 text-orange-700" },
     delivered: { label: "Delivered", className: "bg-green-100 text-green-700" },
     cancelled: { label: "Cancelled", className: "bg-red-100 text-red-700" },
+    rejected: { label: "Rejected", className: "bg-red-100 text-red-700" },
   } as const;
 
   async function fetchData() {
@@ -61,8 +72,9 @@ export default function OrdersPage() {
         .select("id, vendor_id, total, status, created_at, delivery_address_snapshot")
         .order("created_at", { ascending: false });
 
-      if (status) {
-        query = query.eq("status", status);
+      const statusFilter = orderStatuses.find((candidate) => candidate === status);
+      if (statusFilter) {
+        query = query.eq("status", statusFilter);
       }
       if (shop) {
         query = query.eq("vendor_id", shop);

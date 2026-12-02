@@ -9,7 +9,6 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import {
   // Client service functions
   findNearestVendor,
-  findNearestRider,
   calculateCommission,
   calculateRiderIncentive,
   autoAssignRider,
@@ -27,7 +26,6 @@ import {
   subscribeToVendorNotifications,
   // Types
   NearestVendor,
-  NearestRider,
   NearbyProduct,
   AdminDashboardMetrics,
   DeliveryAssignment,
@@ -119,17 +117,6 @@ export function useNearestVendors(
   );
 }
 
-/** Find nearest available riders */
-export function useNearestRiders(latitude: number | null, longitude: number | null, radiusKm = 10) {
-  return useAsync(
-    () =>
-      latitude && longitude
-        ? findNearestRider({ p_latitude: latitude, p_longitude: longitude, p_radius_km: radiusKm })
-        : Promise.resolve([]),
-    [latitude, longitude, radiusKm]
-  );
-}
-
 /** Calculate commission for an order */
 export function useCommission(orderId: string | null) {
   return useAsync(
@@ -181,7 +168,7 @@ export function useVendorConfirmOrder() {
     setLoading(true);
     setError(null);
     try {
-      await vendorConfirmOrder({ p_order_id: orderId, p_vendor_id: vendorId });
+      await vendorConfirmOrder({ p_order_id: orderId, p_next_status: 'confirmed' });
     } catch (e) {
       const err = e instanceof MarketplaceError ? e : new MarketplaceError(String(e), 'UNKNOWN');
       setError(err);
@@ -203,7 +190,7 @@ export function useVendorReadyForPickup() {
     setLoading(true);
     setError(null);
     try {
-      await vendorReadyForPickup({ p_order_id: orderId, p_vendor_id: vendorId });
+      await vendorReadyForPickup({ p_order_id: orderId, p_next_status: 'ready_for_pickup' });
     } catch (e) {
       const err = e instanceof MarketplaceError ? e : new MarketplaceError(String(e), 'UNKNOWN');
       setError(err);
@@ -286,11 +273,11 @@ export function useAdminVerifyPayment() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<MarketplaceError | null>(null);
 
-  const verify = useCallback(async (paymentId: string, adminId: string) => {
+  const verify = useCallback(async (paymentId: string) => {
     setLoading(true);
     setError(null);
     try {
-      await adminVerifyPayment({ p_payment_id: paymentId, p_admin_id: adminId });
+      await adminVerifyPayment({ p_payment_id: paymentId });
     } catch (e) {
       const err = e instanceof MarketplaceError ? e : new MarketplaceError(String(e), 'UNKNOWN');
       setError(err);
@@ -308,11 +295,11 @@ export function useAdminProcessVendorPayout() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<MarketplaceError | null>(null);
 
-  const process = useCallback(async (commissionId: string, adminId: string, payoutReference: string) => {
+  const process = useCallback(async (commissionId: string, payoutReference: string) => {
     setLoading(true);
     setError(null);
     try {
-      await adminProcessVendorPayout({ p_commission_id: commissionId, p_admin_id: adminId, p_payout_reference: payoutReference });
+      await adminProcessVendorPayout({ p_commission_id: commissionId, p_reference: payoutReference });
     } catch (e) {
       const err = e instanceof MarketplaceError ? e : new MarketplaceError(String(e), 'UNKNOWN');
       setError(err);
@@ -330,11 +317,11 @@ export function useAdminProcessRiderPayout() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<MarketplaceError | null>(null);
 
-  const process = useCallback(async (incentiveId: string, adminId: string, payoutReference: string) => {
+  const process = useCallback(async (incentiveId: string, payoutReference: string) => {
     setLoading(true);
     setError(null);
     try {
-      await adminProcessRiderPayout({ p_incentive_id: incentiveId, p_admin_id: adminId, p_payout_reference: payoutReference });
+      await adminProcessRiderPayout({ p_incentive_id: incentiveId, p_reference: payoutReference });
     } catch (e) {
       const err = e instanceof MarketplaceError ? e : new MarketplaceError(String(e), 'UNKNOWN');
       setError(err);
@@ -366,7 +353,7 @@ export function useNearbyProducts(
     () =>
       latitude && longitude
         ? searchNearbyProducts({
-            p_query: query || null,
+            p_query: query || '',
             p_latitude: latitude,
             p_longitude: longitude,
             p_radius_meters: radiusMeters,
@@ -380,7 +367,7 @@ export function useNearbyProducts(
 // ===== REALTIME HOOKS =====
 
 /** Subscribe to vendor orders */
-export function useVendorOrdersRealtime(vendorId: string | null, onNewOrder: (order: { id: string; shop_id: string }) => void) {
+export function useVendorOrdersRealtime(vendorId: string | null, onNewOrder: (order: { id: string; vendor_id: string }) => void) {
   useEffect(() => {
     if (!vendorId) return;
     const subscription = subscribeToVendorOrders(vendorId, onNewOrder);

@@ -70,13 +70,13 @@ export async function searchProducts(
   filters?: SearchFilters
 ): Promise<NearbyProduct[]> {
   const { data, error } = await supabase.rpc('search_products_fulltext', {
-    p_query: query.trim() || null,
-    p_latitude: point?.latitude ?? null,
-    p_longitude: point?.longitude ?? null,
+    p_query: query.trim(),
+    p_latitude: point?.latitude,
+    p_longitude: point?.longitude,
     p_radius_meters: filters?.radius_meters ?? 10000,
-    p_category_id: filters?.category_id ?? null,
-    p_min_price: filters?.min_price ?? null,
-    p_max_price: filters?.max_price ?? null,
+    p_category_id: filters?.category_id,
+    p_min_price: filters?.min_price,
+    p_max_price: filters?.max_price,
     p_in_stock_only: filters?.in_stock_only ?? true,
     p_limit: filters?.limit ?? 40,
     p_offset: filters?.offset ?? 0,

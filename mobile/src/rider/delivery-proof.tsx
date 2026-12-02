@@ -121,6 +121,10 @@ export default function DeliveryProofScreen({ assignmentId, orderId, proofType =
   };
 
   const submitProof = async () => {
+    if (!session?.user.id) {
+      setError('Sign in to submit delivery proof.');
+      return;
+    }
     if (photos.length === 0 && !signature) {
       setError('Please add at least one photo or a signature');
       return;
@@ -142,28 +146,28 @@ export default function DeliveryProofScreen({ assignmentId, orderId, proofType =
       };
 
       if (isOnline) {
-        // Save to Supabase
-        const { error } = await supabase
-          .from('delivery_proofs')
-          .insert({
-            assignment_id: assignmentId,
-            order_id: orderId,
-            proof_type: proofType,
-            photos,
-            signature,
-            notes,
-            created_at: new Date().toISOString(),
-          });
-
-        if (error) throw error;
-
-        // If this is a delivery proof, also update the delivery assignment
         if (proofType === 'delivery') {
-          await supabase.rpc('rider_update_delivery', {
+          const { error } = await supabase.rpc('rider_complete_delivery', {
             p_assignment_id: assignmentId,
-            p_action: 'deliver',
             p_cash_collected: true,
+            p_photos: photos,
+            p_signature: signature,
+            p_notes: notes,
           });
+          if (error) throw error;
+        } else {
+          const { error } = await supabase
+            .from('delivery_proofs')
+            .insert({
+              assignment_id: assignmentId,
+              order_id: orderId,
+              proof_type: proofType,
+              photos,
+              signature,
+              notes,
+              created_by: session.user.id,
+            });
+          if (error) throw error;
         }
       } else {
         // Queue for later

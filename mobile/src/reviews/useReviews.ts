@@ -71,7 +71,6 @@ export async function canReviewProduct(productId: string): Promise<CanReviewResu
 
   const { data, error } = await supabase.rpc('can_review_product', {
     p_product_id: productId,
-    p_buyer_id: user.id,
   });
   if (error) throw error;
   return (data?.[0] ?? { can_review: false, reason: 'Unknown error' }) as CanReviewResult;
@@ -88,7 +87,7 @@ export async function createReview(
   const { data, error } = await supabase.rpc('create_review', {
     p_product_id: productId,
     p_rating: rating,
-    p_comment: comment || null,
+    p_comment: comment || undefined,
   });
   if (error) throw error;
   return data as string;
@@ -104,7 +103,7 @@ export async function getUserReviews(): Promise<Review[]> {
   const { data, error } = await supabase
     .from('reviews')
     .select('id, rating, comment, created_at, product_id, products(name)')
-    .eq('buyer_id', user.id)
+    .eq('customer_id', user.id)
     .order('created_at', { ascending: false });
 
   if (error) throw error;

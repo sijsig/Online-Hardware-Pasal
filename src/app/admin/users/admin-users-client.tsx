@@ -35,7 +35,9 @@ export function AdminUsersClient() {
     try {
       setLoading(true);
       const supabase = createClient();
-      const { data, error } = await supabase.rpc('list_admin_users');
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) throw new Error("Sign in to manage administrator roles.");
+      const { data, error } = await supabase.rpc('list_admin_users', { p_actor_user_id: user.id });
       
       if (error) throw error;
       setUsers(data || []);
@@ -54,7 +56,10 @@ export function AdminUsersClient() {
     try {
       setSaving(targetUserId);
       const supabase = createClient();
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) throw new Error("Sign in to manage administrator roles.");
       const { error } = await supabase.rpc('assign_admin_role', {
+        p_actor_user_id: user.id,
         p_target_user_id: targetUserId,
         p_admin_role: newRole,
       });
@@ -76,7 +81,10 @@ export function AdminUsersClient() {
     try {
       setSaving(targetUserId);
       const supabase = createClient();
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) throw new Error("Sign in to manage administrator roles.");
       const { error } = await supabase.rpc('remove_admin_role', {
+        p_actor_user_id: user.id,
         p_target_user_id: targetUserId,
       });
 

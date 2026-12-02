@@ -38,7 +38,7 @@ export default function CheckoutScreen() {
     try {
       let addressId = selectedAddressId;
       if (!addressId && point) {
-        const { data: newAddressId, error: addressError } = await supabase.rpc('create_customer_address', { p_label: label, p_recipient_name: recipient, p_phone: phone, p_address_line: address, p_city: city, p_district: district || null, p_province: province || null, p_latitude: point.latitude, p_longitude: point.longitude, p_is_default: savedAddresses.length === 0 });
+        const { data: newAddressId, error: addressError } = await supabase.rpc('create_customer_address', { p_label: label, p_recipient_name: recipient, p_phone: phone, p_address_line: address, p_city: city, p_district: district, p_province: province, p_latitude: point.latitude, p_longitude: point.longitude, p_is_default: savedAddresses.length === 0 });
         if (addressError) throw addressError;
         addressId = newAddressId;
       }

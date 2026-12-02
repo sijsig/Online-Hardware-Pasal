@@ -135,17 +135,20 @@ export default function VendorScreen() {
     }
     setSaving(true); setError(''); setSuccess('');
     try {
-      const { error: rpcError } = await supabase.rpc('submit_vendor_product', { 
-        p_vendor_id: vendor.id, 
-        p_product_id: listingMode === 'catalog' ? productId : null, 
-        p_product_name: listingMode === 'new' ? newName.trim() : null, 
-        p_category_id: listingMode === 'new' ? categoryId : null, 
-        p_brand: listingMode === 'new' ? brand || null : null, 
-        p_model: listingMode === 'new' ? model || null : null, 
-        p_unit: listingMode === 'new' ? unit : 'each', 
-        p_price: Number(price), 
-        p_stock_quantity: Number(stock), 
-        p_vendor_sku: sku || null 
+      const { error: rpcError } = await supabase.rpc('submit_vendor_product', {
+        p_vendor_id: vendor.id,
+        ...(listingMode === 'catalog'
+          ? { p_product_id: productId }
+          : {
+              p_product_name: newName.trim(),
+              p_category_id: categoryId,
+              p_brand: brand || undefined,
+              p_model: model || undefined,
+            }),
+        p_unit: listingMode === 'new' ? unit : 'each',
+        p_price: Number(price),
+        p_stock_quantity: Number(stock),
+        p_vendor_sku: sku || undefined,
       });
       if (rpcError) throw rpcError;
       setSuccess('Product submitted for admin review. It will appear in customer search after approval.'); 
@@ -157,7 +160,7 @@ export default function VendorScreen() {
 
   async function changeOrder(orderId: string, next: 'confirmed' | 'rejected' | 'preparing' | 'ready_for_pickup') {
     setError('');
-    const { error: rpcError } = await supabase.rpc('vendor_update_order_status', { p_order_id: orderId, p_next_status: next, p_note: null });
+    const { error: rpcError } = await supabase.rpc('vendor_update_order_status', { p_order_id: orderId, p_next_status: next, p_note: undefined });
     if (rpcError) setError(getFriendlyError(rpcError)); else await load();
   }
 
@@ -186,7 +189,7 @@ export default function VendorScreen() {
         p_price: nextPrice, 
         p_stock_quantity: nextStock, 
         p_is_active: editActive, 
-        p_vendor_sku: editSku.trim() || null 
+        p_vendor_sku: editSku.trim() || undefined
       });
       if (rpcError) throw rpcError;
       setEditingItem(null); 

@@ -20,13 +20,6 @@ export interface Shop {
   status: ShopStatus;
   owner_id: string | null;
   created_at: string;
-  approved_at: string | null;
-  rejected_at: string | null;
-  rejection_reason: string | null;
-  gst_number: string | null;
-  pan_number: string | null;
-  bank_account: string | null;
-  bank_ifsc: string | null;
 }
 
 export type ShopStatus = "pending" | "active" | "suspended" | "rejected";
@@ -46,12 +39,9 @@ export interface ShopOwner {
 export interface Rider {
   user_id: string;
   vehicle_type: string | null;
-  license_number: string | null;
   status: RiderStatus;
   application_status: RiderApplicationStatus;
   created_at: string;
-  approved_at: string | null;
-  rejected_at: string | null;
 }
 
 export type RiderStatus = "offline" | "available" | "busy" | "suspended";
@@ -62,12 +52,12 @@ export interface DeliveryAssignment {
   order_id: string;
   rider_id: string;
   status: DeliveryStatus;
-  created_at: string;
+  offered_at: string;
   picked_up_at: string | null;
   delivered_at: string | null;
 }
 
-export type DeliveryStatus = "offered" | "accepted" | "picked_up" | "delivered" | "cancelled";
+export type DeliveryStatus = "offered" | "accepted" | "declined" | "picked_up" | "delivered" | "cancelled";
 
 // ============================================
 // Order Types
@@ -80,24 +70,25 @@ export interface Order {
   total: number;
   subtotal: number;
   delivery_fee: number;
-  commission_rate: number;
-  commission_amount: number;
+  commission_rate_snapshot: number;
   status: OrderStatus;
   payment_method: string;
   payment_status: string;
   delivery_address_snapshot: DeliveryAddressSnapshot;
   created_at: string;
-  confirmed_at: string | null;
-  delivered_at: string | null;
+  updated_at: string;
 }
 
 export type OrderStatus = 
   | "pending" 
   | "confirmed" 
   | "preparing" 
-  | "delivering" 
+  | "ready_for_pickup"
+  | "picked_up"
+  | "out_for_delivery"
   | "delivered" 
-  | "cancelled";
+  | "cancelled"
+  | "rejected";
 
 export interface DeliveryAddressSnapshot {
   address_line?: string;
@@ -108,14 +99,12 @@ export interface DeliveryAddressSnapshot {
 
 export interface OrderItem {
   id: string;
-  product_id: string;
-  product_name: string;
-  product_brand: string | null;
-  product_model: string | null;
-  unit: string;
+  vendor_product_id: string;
+  product_name_snapshot: string;
+  unit_snapshot: string;
   quantity: number;
-  unit_price: number;
-  total_price: number;
+  unit_price_snapshot: number;
+  line_total: number;
 }
 
 // ============================================
@@ -134,16 +123,28 @@ export interface Category {
 export interface Product {
   id: string;
   category_id: string | null;
-  vendor_id: string | null;
   name: string;
   slug: string;
   brand: string | null;
   model: string | null;
   unit: string;
-  price: number;
-  stock_quantity: number;
+  description: string | null;
   is_active: boolean;
   created_at: string;
+  updated_at: string;
+}
+
+export interface VendorProduct {
+  id: string;
+  vendor_id: string;
+  product_id: string;
+  price: number;
+  stock_quantity: number;
+  reserved_quantity: number;
+  is_active: boolean;
+  approval_status: SubmissionStatus;
+  created_at: string;
+  updated_at: string;
 }
 
 export interface VendorProductSubmission {
@@ -159,9 +160,11 @@ export interface VendorProductSubmission {
   stock_quantity: number;
   vendor_sku: string | null;
   status: SubmissionStatus;
+  admin_note: string | null;
+  submitted_by: string;
   created_at: string;
   reviewed_at: string | null;
-  rejection_reason: string | null;
+  reviewed_by: string | null;
 }
 
 export type SubmissionStatus = "pending" | "approved" | "rejected";
@@ -180,7 +183,7 @@ export interface Payment {
   created_at: string;
 }
 
-export type PaymentStatus = "collected" | "pending" | "failed" | "refunded";
+export type PaymentStatus = "pending" | "authorized" | "paid" | "failed" | "refunded" | "voided";
 
 export interface Commission {
   id: string;
@@ -196,7 +199,7 @@ export interface Commission {
   paid_at: string | null;
 }
 
-export type CommissionStatus = "earned" | "paid" | "pending";
+export type CommissionStatus = "pending" | "earned" | "paid" | "void";
 
 // ============================================
 // Customer Types
@@ -357,22 +360,28 @@ export const ORDER_STATUS_CONFIG: Record<OrderStatus, StatusConfig> = {
   pending: { label: "Pending", className: "bg-yellow-100 text-yellow-700", step: 1 },
   confirmed: { label: "Confirmed", className: "bg-blue-100 text-blue-700", step: 2 },
   preparing: { label: "Preparing", className: "bg-purple-100 text-purple-700", step: 3 },
-  delivering: { label: "Delivering", className: "bg-orange-100 text-orange-700", step: 4 },
-  delivered: { label: "Delivered", className: "bg-green-100 text-green-700", step: 5 },
+  ready_for_pickup: { label: "Ready for pickup", className: "bg-indigo-100 text-indigo-700", step: 4 },
+  picked_up: { label: "Picked up", className: "bg-orange-100 text-orange-700", step: 5 },
+  out_for_delivery: { label: "Out for delivery", className: "bg-orange-100 text-orange-700", step: 6 },
+  delivered: { label: "Delivered", className: "bg-green-100 text-green-700", step: 7 },
   cancelled: { label: "Cancelled", className: "bg-red-100 text-red-700", step: 0 },
+  rejected: { label: "Rejected", className: "bg-red-100 text-red-700", step: 0 },
 };
 
 export const PAYMENT_STATUS_CONFIG: Record<PaymentStatus, StatusConfig> = {
-  collected: { label: "Collected", className: "bg-green-100 text-green-700" },
   pending: { label: "Pending", className: "bg-yellow-100 text-yellow-700" },
+  authorized: { label: "Authorized", className: "bg-blue-100 text-blue-700" },
+  paid: { label: "Paid", className: "bg-green-100 text-green-700" },
   failed: { label: "Failed", className: "bg-red-100 text-red-700" },
   refunded: { label: "Refunded", className: "bg-gray-100 text-gray-700" },
+  voided: { label: "Voided", className: "bg-gray-100 text-gray-700" },
 };
 
 export const COMMISSION_STATUS_CONFIG: Record<CommissionStatus, StatusConfig> = {
   earned: { label: "Earned", className: "bg-blue-100 text-blue-700" },
   paid: { label: "Paid", className: "bg-green-100 text-green-700" },
   pending: { label: "Pending", className: "bg-yellow-100 text-yellow-700" },
+  void: { label: "Voided", className: "bg-gray-100 text-gray-700" },
 };
 
 export const SUBMISSION_STATUS_CONFIG: Record<SubmissionStatus, StatusConfig> = {

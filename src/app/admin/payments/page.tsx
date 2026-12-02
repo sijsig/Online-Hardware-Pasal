@@ -1,6 +1,7 @@
 import { Metadata } from "next";
 import { createClient } from "@/lib/supabase/server";
 import { ExportButton } from "@/components/admin/export-button";
+import { RecordPayout } from "@/components/admin/record-payout";
 
 export const metadata: Metadata = { title: "Payments - Admin", robots: { index: false, follow: false } };
 
@@ -71,10 +72,12 @@ export default async function PaymentsPage() {
   };
 
   const statusConfig = {
-    collected: { label: "Collected", className: "bg-green-100 text-green-700" },
+    paid: { label: "Paid", className: "bg-green-100 text-green-700" },
     pending: { label: "Pending", className: "bg-yellow-100 text-yellow-700" },
     failed: { label: "Failed", className: "bg-red-100 text-red-700" },
     refunded: { label: "Refunded", className: "bg-gray-100 text-gray-700" },
+    authorized: { label: "Authorized", className: "bg-blue-100 text-blue-700" },
+    voided: { label: "Voided", className: "bg-gray-100 text-gray-700" },
   } as const;
 
   const commissionStatusConfig = {
@@ -183,11 +186,7 @@ export default async function PaymentsPage() {
                   <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${commissionStatusConfig[commission.status as keyof typeof commissionStatusConfig]?.className || "bg-gray-100 text-gray-700"}`}>
                     {commissionStatusConfig[commission.status as keyof typeof commissionStatusConfig]?.label || commission.status}
                   </span>
-                  {commission.status === "earned" && (
-                    <button className="text-sm text-orange-600 hover:text-orange-700 font-medium">
-                      Record Payout
-                    </button>
-                  )}
+                  {commission.status === "earned" && <RecordPayout commissionId={commission.id} />}
                   {commission.payout_reference && (
                     <span className="text-xs text-gray-500">Ref: {commission.payout_reference}</span>
                   )}

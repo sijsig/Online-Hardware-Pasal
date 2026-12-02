@@ -18,11 +18,11 @@ export async function approveShop(vendorId: string) {
   
   if (profile?.role !== "admin") throw new Error("Forbidden");
 
-  // Update vendor status
-  const { error } = await supabase
-    .from("vendors")
-    .update({ status: "active", approved_at: new Date().toISOString() })
-    .eq("id", vendorId);
+  const { error } = await supabase.rpc("review_vendor_application", {
+    p_vendor_id: vendorId,
+    p_decision: "active",
+    p_commission_rate: 0.1,
+  });
 
   if (error) throw error;
 
@@ -47,10 +47,10 @@ export async function rejectShop(vendorId: string, reason?: string) {
   
   if (profile?.role !== "admin") throw new Error("Forbidden");
 
-  const { error } = await supabase
-    .from("vendors")
-    .update({ status: "rejected", rejection_reason: reason, rejected_at: new Date().toISOString() })
-    .eq("id", vendorId);
+  const { error } = await supabase.rpc("review_vendor_application", {
+    p_vendor_id: vendorId,
+    p_decision: "rejected",
+  });
 
   if (error) throw error;
 
@@ -74,10 +74,10 @@ export async function suspendShop(vendorId: string) {
   
   if (profile?.role !== "admin") throw new Error("Forbidden");
 
-  const { error } = await supabase
-    .from("vendors")
-    .update({ status: "suspended", suspended_at: new Date().toISOString() })
-    .eq("id", vendorId);
+  const { error } = await supabase.rpc("admin_set_vendor_status", {
+    p_vendor_id: vendorId,
+    p_status: "suspended",
+  });
 
   if (error) throw error;
 
@@ -101,10 +101,10 @@ export async function activateShop(vendorId: string) {
   
   if (profile?.role !== "admin") throw new Error("Forbidden");
 
-  const { error } = await supabase
-    .from("vendors")
-    .update({ status: "active", suspended_at: null })
-    .eq("id", vendorId);
+  const { error } = await supabase.rpc("admin_set_vendor_status", {
+    p_vendor_id: vendorId,
+    p_status: "active",
+  });
 
   if (error) throw error;
 

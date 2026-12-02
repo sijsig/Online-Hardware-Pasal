@@ -55,12 +55,12 @@ export function VendorApplicationForm({ email }: { email: string }) {
       const { data: vendorId, error } = await supabase.rpc("apply_for_vendor_shop", {
         p_name: String(form.get("name") ?? "").trim(),
         p_phone: String(form.get("phone") ?? "").trim(),
-        p_email: String(form.get("email") ?? "").trim() || null,
+        p_email: String(form.get("email") ?? "").trim(),
         p_address_line: String(form.get("address") ?? "").trim(),
         p_city: String(form.get("city") ?? "").trim(),
-        p_district: String(form.get("district") ?? "").trim() || null,
-        p_province: String(form.get("province") ?? "").trim() || null,
-        p_description: String(form.get("description") ?? "").trim() || null,
+        p_district: String(form.get("district") ?? "").trim(),
+        p_province: String(form.get("province") ?? "").trim(),
+        p_description: String(form.get("description") ?? "").trim(),
         p_latitude: latitude,
         p_longitude: longitude,
       });

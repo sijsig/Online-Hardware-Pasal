@@ -273,13 +273,15 @@ on conflict (vendor_id, product_id) do update set
 -- ============================================================
 
 with customer_profiles as (
-  select id from public.profiles where email in ('customer1@test.com', 'customer2@test.com')
+  select id, email, full_name, phone from public.profiles where email in ('customer1@test.com', 'customer2@test.com')
 )
-insert into public.customer_addresses (id, user_id, label, address_line, city, district, province, location, is_default)
+insert into public.addresses (id, user_id, label, recipient_name, phone, address_line, city, district, province, location, is_default)
 select
   gen_random_uuid(),
   p.id,
   'Home',
+  p.full_name,
+  p.phone,
   case when p.email = 'customer1@test.com' then 'Baluwatar, Kathmandu' else 'Jhamsikhel, Lalitpur' end,
   case when p.email = 'customer1@test.com' then 'Kathmandu' else 'Lalitpur' end,
   'Kathmandu',
@@ -307,9 +309,9 @@ vendor_data as (
   join public.vendor_products vp on vp.vendor_id = v.id
   where v.status = 'active' and vp.is_active
 ),
-customer_addresses as (
-  select ca.id as address_id, ca.user_id
-  from public.customer_addresses ca
+saved_addresses as (
+  select a.id as address_id, a.user_id
+  from public.addresses a
 )
 insert into public.orders (
   id, customer_id, shop_id, address_id, status, subtotal, delivery_fee, 
@@ -360,7 +362,7 @@ from (
     end as qty
   from customer_profiles cp
   cross join vendor_data vd
-  cross join customer_addresses ca
+  cross join saved_addresses ca
   where ca.user_id = cp.id
 ) t
 where rn <= 12  -- 6 orders per customer

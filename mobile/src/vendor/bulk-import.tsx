@@ -6,21 +6,19 @@ import { useAuth } from '@/src/auth/auth-provider';
 import { supabase } from '@/src/lib/supabase';
 import { colors } from '@/src/theme';
 
-const CSV_TEMPLATE = `product_name,category,description,price,compare_at_price,stock_quantity,unit,brand,model,is_active
-"Demo Drill Machine","tools","Powerful drill for construction",5500,6000,10,each,"Demo Brand","DM-500",true
-"Demo Hammer","hand-tools","Claw hammer 500g",850,1000,20,each,"Demo Brand","H-500",true`;
+const CSV_TEMPLATE = `product_name,category,price,stock_quantity,unit,brand,model,vendor_sku
+"Demo Drill Machine","tools",5500,10,each,"Demo Brand","DM-500","DRILL-500"
+"Demo Hammer","hand-tools",850,20,each,"Demo Brand","H-500","HAMMER-500"`;
 
 interface ParsedProduct {
   product_name: string;
   category: string;
-  description: string;
   price: number;
-  compare_at_price?: number;
   stock_quantity: number;
   unit: string;
   brand?: string;
   model?: string;
-  is_active: boolean;
+  vendor_sku?: string;
   errors: string[];
 }
 
@@ -52,21 +50,19 @@ export default function BulkImportScreen() {
       const errors: string[] = [];
       if (!row.product_name) errors.push('Product name required');
       if (!row.category) errors.push('Category required');
-      if (!row.price || isNaN(Number(row.price))) errors.push('Valid price required');
-      if (!row.stock_quantity || isNaN(Number(row.stock_quantity))) errors.push('Valid stock required');
+      if (!Number.isFinite(Number(row.price)) || Number(row.price) <= 0) errors.push('Valid price required');
+      if (!Number.isFinite(Number(row.stock_quantity)) || Number(row.stock_quantity) < 0) errors.push('Valid stock required');
       if (!row.unit) errors.push('Unit required');
       
       results.push({
         product_name: row.product_name,
         category: row.category,
-        description: row.description || '',
         price: Number(row.price) || 0,
-        compare_at_price: row.compare_at_price ? Number(row.compare_at_price) : undefined,
         stock_quantity: Number(row.stock_quantity) || 0,
         unit: row.unit,
         brand: row.brand,
         model: row.model,
-        is_active: row.is_active !== 'false',
+        vendor_sku: row.vendor_sku,
         errors,
       });
     }
@@ -109,12 +105,12 @@ export default function BulkImportScreen() {
     
     try {
       const { data: shop, error: shopError } = await supabase
-        .from('shops')
+        .from('vendors')
         .select('id')
         .eq('owner_id', profile.id)
         .maybeSingle();
       if (shopError) throw shopError;
-      if (!shop) throw new Error('No shop found for this vendor');
+      if (!shop) throw new Error('No vendor account found for this profile');
 
       const categories = new Set(validProducts.map(p => p.category.toLowerCase()));
       const { data: cats, error: catError } = await supabase
@@ -123,27 +119,28 @@ export default function BulkImportScreen() {
         .in('slug', Array.from(categories));
       if (catError) throw catError;
       const catMap = new Map((cats ?? []).map(c => [c.slug, c.id]));
+      const unknownCategories = [...categories].filter((category) => !catMap.has(category));
+      if (unknownCategories.length) throw new Error(`Unknown categories: ${unknownCategories.join(', ')}`);
 
-      let inserted = 0;
-      for (const product of validProducts) {
-        const categoryId = catMap.get(product.category.toLowerCase());
-        const { error } = await supabase.from('products').insert({
-          shop_id: shop.id,
-          category_id: categoryId,
-          name: product.product_name,
-          slug: product.product_name.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
-          description: product.description,
-          price: product.price,
-          compare_at_price: product.compare_at_price,
-          stock_quantity: product.stock_quantity,
+      const { data: submissions, error: submissionError } = await supabase
+        .from('vendor_product_submissions')
+        .insert(validProducts.map((product) => ({
+          vendor_id: shop.id,
+          submitted_by: profile.id,
+          category_id: catMap.get(product.category.toLowerCase())!,
+          product_name: product.product_name,
+          brand: product.brand || null,
+          model: product.model || null,
           unit: product.unit,
-          is_active: product.is_active,
-        });
-        if (error) throw error;
-        inserted++;
-      }
+          price: product.price,
+          stock_quantity: product.stock_quantity,
+          vendor_sku: product.vendor_sku || null,
+          status: 'pending',
+        })))
+        .select('id');
+      if (submissionError) throw submissionError;
       
-      setSuccess(`Successfully imported ${inserted} products!`);
+      setSuccess(`${submissions?.length ?? 0} product listing requests submitted for review.`);
       setCsvText(CSV_TEMPLATE);
       setParsed([]);
     } catch (e: any) {
@@ -161,9 +158,9 @@ export default function BulkImportScreen() {
     <SectionTitle title="CSV Template" />
     <Card style={{ padding: 12 }}>
       <Text style={{ fontSize: 11, color: colors.muted, fontFamily: 'monospace' }}>
-        product_name,category,description,price,compare_at_price,stock_quantity,unit,brand,model,is_active
-        "Demo Drill Machine","tools","Powerful drill for construction",5500,6000,10,each,"Demo Brand","DM-500",true
-        "Demo Hammer","hand-tools","Claw hammer 500g",850,1000,20,each,"Demo Brand","H-500",true
+        product_name,category,price,stock_quantity,unit,brand,model,vendor_sku
+        "Demo Drill Machine","tools",5500,10,each,"Demo Brand","DM-500","DRILL-500"
+        "Demo Hammer","hand-tools",850,20,each,"Demo Brand","H-500","HAMMER-500"
       </Text>
     </Card>
     <AppButton title="Download template" variant="quiet" onPress={() => Alert.alert('Copy the template above', 'Paste into Excel/Sheets, fill data, export as CSV')} />

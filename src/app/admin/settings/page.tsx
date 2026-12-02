@@ -43,12 +43,17 @@ type FeatureFlag = {
 
 async function getAdminUsers() {
   const supabase = await createClient();
-  const { data } = await supabase
-    .from("profiles")
-    .select("id, email, full_name, role, created_at")
-    .in("role", ["admin", "super_admin"])
-    .order("created_at", { ascending: false });
-  return (data as AdminUser[]) ?? [];
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return [];
+  const { data, error } = await supabase.rpc("list_admin_users", { p_actor_user_id: user.id });
+  if (error) throw error;
+  return (data ?? []).map((admin) => ({
+    id: admin.user_id,
+    email: admin.email,
+    full_name: admin.full_name,
+    role: admin.admin_role,
+    created_at: admin.created_at,
+  })) as AdminUser[];
 }
 
 export default async function SettingsPage() {

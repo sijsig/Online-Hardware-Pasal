@@ -32,7 +32,7 @@ export function VendorProductReview({ submissions }: { submissions: PendingVendo
       const { error } = await createClient().rpc("admin_review_vendor_product", {
         p_submission_id: submission.id,
         p_approve: approve,
-        p_admin_note: note.trim() || null,
+        p_admin_note: note.trim() || undefined,
       });
       if (error) throw error;
       setNote(""); setMessage(`${submission.product_name} ${approve ? "approved and listed" : "rejected"}.`); router.refresh();

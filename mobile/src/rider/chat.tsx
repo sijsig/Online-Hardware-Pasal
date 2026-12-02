@@ -1,6 +1,6 @@
-import { useEffect, useState, useCallback, useRef } from 'react';
+import { useEffect, useState, useRef } from 'react';
 import { Alert, View, Text, TouchableOpacity, FlatList, StyleSheet, KeyboardAvoidingView, Platform, TextInput, Image } from 'react-native';
-import { AppButton, Card, Field, Notice, PageHeader, Screen, SectionTitle } from '@/src/components/ui';
+import { AppButton, Card, Notice, PageHeader, Screen } from '@/src/components/ui';
 import { useAuth } from '@/src/auth/auth-provider';
 import { supabase } from '@/src/lib/supabase';
 import { colors, spacing, radius } from '@/src/theme';
@@ -8,11 +8,11 @@ import { useOfflineMode } from './offline-mode';
 
 type ChatMessage = {
   id: string;
-  assignment_id: string;
+  conversation_id: string;
   sender_id: string;
   sender_role: 'rider' | 'customer' | 'vendor';
   sender_name: string;
-  message: string;
+  content: string;
   message_type: 'text' | 'image' | 'location' | 'system';
   metadata: Record<string, unknown>;
   created_at: string;
@@ -20,7 +20,7 @@ type ChatMessage = {
 };
 
 type Conversation = {
-  assignment_id: string;
+  id: string;
   order_id: string;
   shop_name: string;
   customer_name: string;
@@ -30,69 +30,68 @@ type Conversation = {
   other_party_role: 'customer' | 'vendor';
 };
 
-export default function ChatScreen({ assignmentId, orderId, otherPartyRole, otherPartyName }: { 
-  assignmentId?: string; 
-  orderId?: string; 
-  otherPartyRole?: 'customer' | 'vendor'; 
-  otherPartyName?: string; 
-}) {
+export default function ChatScreen() {
   const { session } = useAuth();
-  const { isOnline, queueAction } = useOfflineMode();
+  const { isOnline } = useOfflineMode();
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
   const [newMessage, setNewMessage] = useState('');
   const [error, setError] = useState('');
-  const [success, setSuccess] = useState('');
   const [activeConversation, setActiveConversation] = useState<Conversation | null>(null);
   const flatListRef = useRef<FlatList<ChatMessage>>(null);
-  const keyboardVisible = useRef(false);
 
   useEffect(() => {
-    if (session?.user.id) {
-      loadConversations();
-      if (assignmentId) {
-        loadMessages(assignmentId);
-      }
-    }
-  }, [session, assignmentId]);
+    if (session?.user.id) loadConversations();
+  }, [session]);
 
   const loadConversations = async () => {
     if (!session?.user.id) return;
     try {
       const { data, error: convError } = await supabase
-        .from('chat_conversations')
-        .select('*')
+        .from('conversations')
+        .select('id,order_id,customer_id,vendor_id,last_message_at,vendors(name),customers:profiles!conversations_customer_id_fkey(full_name),messages(id,content,created_at,sender_id,sender_role,is_read)')
         .eq('rider_id', session.user.id)
-        .order('last_message_time', { ascending: false });
+        .order('last_message_at', { ascending: false, nullsFirst: false });
       
       if (convError) throw convError;
-      setConversations((data ?? []) as Conversation[]);
+      setConversations((data ?? []).map((row: any) => {
+        const messages = row.messages ?? [];
+        const latest = messages.reduce((last: any, message: any) => !last || message.created_at > last.created_at ? message : last, null);
+        const vendor = Array.isArray(row.vendors) ? row.vendors[0] : row.vendors;
+        const customer = Array.isArray(row.customers) ? row.customers[0] : row.customers;
+        return {
+          id: row.id,
+          order_id: row.order_id,
+          shop_name: vendor?.name ?? 'Vendor',
+          customer_name: customer?.full_name ?? 'Customer',
+          last_message: latest?.content ?? 'Conversation started',
+          last_message_time: latest?.created_at ?? row.last_message_at ?? new Date().toISOString(),
+          unread_count: messages.filter((message: any) => !message.is_read && message.sender_id !== session.user.id).length,
+          other_party_role: 'customer' as const,
+        };
+      }));
     } catch (e) {
       console.warn('Failed to load conversations:', e);
     }
   };
 
-  const loadMessages = async (assignmentId: string) => {
+  const loadMessages = async (conversationId: string) => {
     setLoading(true);
     try {
       const { data, error: msgError } = await supabase
-        .from('chat_messages')
+        .from('messages')
         .select('*')
-        .eq('assignment_id', assignmentId)
+        .eq('conversation_id', conversationId)
         .order('created_at', { ascending: true });
       
       if (msgError) throw msgError;
-      setMessages((data ?? []) as ChatMessage[]);
-      
-      // Mark as read
-      await supabase
-        .from('chat_messages')
-        .update({ read_at: new Date().toISOString() })
-        .eq('assignment_id', assignmentId)
-        .neq('sender_id', session?.user.id)
-        .is('read_at', null);
+      setMessages((data ?? []).map((message: any) => ({
+        ...message,
+        sender_name: message.sender_id === session?.user.id ? 'You' : message.sender_role[0].toUpperCase() + message.sender_role.slice(1),
+      })) as ChatMessage[]);
+      await supabase.rpc('mark_messages_read', { p_conversation_id: conversationId });
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Failed to load messages');
     } finally {
@@ -102,66 +101,48 @@ export default function ChatScreen({ assignmentId, orderId, otherPartyRole, othe
 
   const sendMessage = async () => {
     if (!newMessage.trim() || !activeConversation || !session?.user.id) return;
+    if (!isOnline) {
+      Alert.alert('Offline', 'Connect to the internet to send a message.');
+      return;
+    }
 
     const message = newMessage.trim();
     setNewMessage('');
     setSending(true);
     setError('');
 
+    let optimisticId = '';
     try {
       const newMsg: ChatMessage = {
         id: `temp-${Date.now()}`,
-        assignment_id: activeConversation.assignment_id,
+        conversation_id: activeConversation.id,
         sender_id: session.user.id,
         sender_role: 'rider',
         sender_name: 'You',
-        message,
+        content: message,
         message_type: 'text',
         metadata: {},
         created_at: new Date().toISOString(),
         read_at: null,
       };
 
-      // Optimistic update
+      optimisticId = newMsg.id;
       setMessages((prev) => [...prev, newMsg]);
       scrollToBottom();
 
-      if (isOnline) {
-        const { error } = await supabase
-          .from('chat_messages')
-          .insert({
-            assignment_id: activeConversation.assignment_id,
-            sender_id: session.user.id,
-            sender_role: 'rider',
-            sender_name: 'Rider',
-            message,
-            message_type: 'text',
-            metadata: {},
-          });
+      const { error } = await supabase.rpc('send_message', {
+        p_conversation_id: activeConversation.id,
+        p_content: message,
+        p_message_type: 'text',
+        p_metadata: {},
+      });
 
-        if (error) throw error;
-
-        // Update conversation last message
-        await supabase
-          .from('chat_conversations')
-          .update({
-            last_message: message,
-            last_message_time: new Date().toISOString(),
-            unread_count: 0,
-          })
-          .eq('assignment_id', activeConversation.assignment_id);
-      } else {
-        // Queue for later
-        await queueAction({
-          type: 'update_location', // Generic queue type
-          payload: { message, assignmentId: activeConversation.assignment_id, action: 'send_message' },
-        });
-        Alert.alert('Offline', 'Message queued. Will send when online.');
-      }
+      if (error) throw error;
+      await loadMessages(activeConversation.id);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Failed to send message');
       // Remove optimistic message on error
-      setMessages((prev) => prev.filter((m) => m.id !== `temp-${Date.now()}`));
+      setMessages((prev) => prev.filter((m) => m.id !== optimisticId));
     } finally {
       setSending(false);
     }
@@ -173,7 +154,7 @@ export default function ChatScreen({ assignmentId, orderId, otherPartyRole, othe
 
   const selectConversation = (conversation: Conversation) => {
     setActiveConversation(conversation);
-    loadMessages(conversation.assignment_id);
+    loadMessages(conversation.id);
   };
 
   const formatTime = (dateString: string) => {
@@ -279,7 +260,7 @@ export default function ChatScreen({ assignmentId, orderId, otherPartyRole, othe
       ) : (
         <FlatList
           data={conversations}
-          keyExtractor={(item) => item.assignment_id}
+          keyExtractor={(item) => item.id}
           renderItem={({ item }) => (
             <ConversationItem
               conversation={item}
@@ -336,7 +317,7 @@ function MessageBubble({ message, isOwn }: { message: ChatMessage; isOwn: boolea
           <Image source={{ uri: message.metadata.image_uri as string }} style={styles.messageImage} />
         ) : (
           <Text style={[styles.messageText, isOwn ? styles.messageTextOwn : styles.messageTextOther]}>
-            {message.message}
+            {message.content}
           </Text>
         )}
         <Text style={[styles.messageTime, isOwn ? styles.messageTimeOwn : styles.messageTimeOther]}>

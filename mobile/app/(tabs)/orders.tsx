@@ -19,7 +19,7 @@ export default function OrdersScreen() {
   const [orders, setOrders] = useState<OrderRow[]>([]);
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState('');
-  const [reviewState, setReviewState] = useState<{ show: boolean; orderId: string; items: OrderItem[]; currentIndex: number; vendorId: string; vendorName: string } | null>(null);
+  const [reviewState, setReviewState] = useState<{ orderId: string; items: OrderItem[]; currentIndex: number } | null>(null);
   const [reorderState, setReorderState] = useState<{ show: boolean; orderId: string; items: OrderItem[]; vendorId: string; vendorName: string } | null>(null);
   const load = useCallback(async () => {
     if (!session) { setBusy(false); setOrders([]); return; }
@@ -35,16 +35,56 @@ export default function OrdersScreen() {
     return () => { void supabase.removeChannel(channel); };
   }, [session, load]);
 
-  async function openReviewModal(orderId: string, vendorId: string, vendorName: string) {
-    const { data: items, error } = await supabase.from('order_items').select('id,product_id,product_name,quantity').eq('order_id', orderId);
-    if (error || !items?.length) { Alert.alert('No items to review'); return; }
-    setReviewState({ show: true, orderId, items: items as unknown as OrderItem[], currentIndex: 0, vendorId, vendorName });
+  async function openReviewModal(orderId: string) {
+    const { data: rows, error } = await supabase
+      .from('order_items')
+      .select('id,vendor_product_id,product_name_snapshot,unit_snapshot,unit_price_snapshot,quantity,vendor_products!inner(product_id,vendor_id,price,stock_quantity,reserved_quantity,products(name,unit))')
+      .eq('order_id', orderId);
+    if (error || !rows?.length) { Alert.alert('No items to review'); return; }
+    const items = rows.map((row: any) => {
+      const listing = Array.isArray(row.vendor_products) ? row.vendor_products[0] : row.vendor_products;
+      return {
+        id: row.id,
+        product_id: listing?.product_id,
+        vendor_product_id: row.vendor_product_id,
+        product_name: row.product_name_snapshot,
+        quantity: row.quantity,
+        unit: row.unit_snapshot,
+        price: Number(row.unit_price_snapshot),
+        vendor_id: listing?.vendor_id,
+        vendor_name: '',
+        available_stock: 0,
+      } satisfies OrderItem;
+    }).filter((item: OrderItem) => item.product_id);
+    if (!items.length) { Alert.alert('No reviewable items found'); return; }
+    setReviewState({ orderId, items, currentIndex: 0 });
   }
 
   async function openReorderModal(orderId: string, vendorId: string, vendorName: string) {
-    const { data: items, error } = await supabase.from('order_items').select('id,product_id,vendor_product_id,product_name,quantity,unit,unit_price,vendor_id,available_stock,vendor_name').eq('order_id', orderId);
-    if (error || !items?.length) { Alert.alert('No items to reorder'); return; }
-    setReorderState({ show: true, orderId, items: items as unknown as OrderItem[], vendorId, vendorName });
+    const { data: rows, error } = await supabase
+      .from('order_items')
+      .select('id,vendor_product_id,product_name_snapshot,unit_snapshot,quantity,vendor_products!inner(product_id,vendor_id,price,stock_quantity,reserved_quantity,products(name,unit),vendors(name))')
+      .eq('order_id', orderId);
+    if (error || !rows?.length) { Alert.alert('No items to reorder'); return; }
+    const items = rows.map((row: any) => {
+      const listing = Array.isArray(row.vendor_products) ? row.vendor_products[0] : row.vendor_products;
+      const product = Array.isArray(listing?.products) ? listing.products[0] : listing?.products;
+      const vendor = Array.isArray(listing?.vendors) ? listing.vendors[0] : listing?.vendors;
+      return {
+        id: row.id,
+        product_id: listing?.product_id,
+        vendor_product_id: row.vendor_product_id,
+        product_name: row.product_name_snapshot || product?.name || 'Product',
+        quantity: row.quantity,
+        unit: row.unit_snapshot || product?.unit || 'each',
+        price: Number(listing?.price ?? 0),
+        vendor_id: listing?.vendor_id || vendorId,
+        vendor_name: vendor?.name || vendorName,
+        available_stock: Math.max(0, Number(listing?.stock_quantity ?? 0) - Number(listing?.reserved_quantity ?? 0)),
+      } satisfies OrderItem;
+    }).filter((item: OrderItem) => item.product_id && item.available_stock > 0);
+    if (!items.length) { Alert.alert('Items unavailable', 'None of the products from this order are currently available.'); return; }
+    setReorderState({ show: true, orderId, items, vendorId, vendorName });
   }
 
   function closeReviewModal() { setReviewState(null); }
@@ -89,7 +129,7 @@ export default function OrdersScreen() {
     {!session ? <EmptyState title="Sign in to see orders" detail="Your orders stay connected to your account." action={<AppButton title="Sign in" onPress={() => router.push('/login')} />} /> : busy ? <ActivityIndicator color={colors.green} /> : error ? <Notice tone="error">{error}</Notice> : !orders.length ? <EmptyState title="No orders yet" detail="Orders you place from nearby shops will show here." action={<Link href="/(tabs)/search" asChild><AppButton title="Find hardware" onPress={() => router.push('/(tabs)/search')} /></Link>} /> : orders.map((order) => <Card key={order.id} style={{ padding: 0, overflow: 'hidden' }}><View style={{ padding: 14, gap: 8 }}><View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 8 }}><Text numberOfLines={1} style={{ flex: 1, fontWeight: '800', color: colors.ink }}>{order.vendors?.name ?? 'Hardware shop'}</Text><Text style={{ fontWeight: '900', color: colors.green }}>{money(order.total)}</Text></View><Text style={{ color: colors.muted, fontSize: 12 }}>{statusNames[order.status] ?? order.status.replaceAll('_', ' ')} · {new Date(order.created_at).toLocaleDateString()}</Text><Text style={{ color: colors.muted, fontSize: 10 }}>Order {order.id.slice(0, 8).toUpperCase()}</Text>
     {order.status === 'delivered' ? (
       <View style={{ flexDirection: 'row', gap: 8 }}>
-        <AppButton title="Write review" variant="secondary" onPress={() => openReviewModal(order.id, order.vendors?.name ?? '', order.vendors?.name ?? '')} />
+        <AppButton title="Write review" variant="secondary" onPress={() => openReviewModal(order.id)} />
         <AppButton title="Reorder" variant="primary" onPress={() => openReorderModal(order.id, order.vendors?.name ?? '', order.vendors?.name ?? '')} />
       </View>
     ) : (
@@ -100,8 +140,6 @@ export default function OrdersScreen() {
       <ReviewModal
         productId={reviewState.items[reviewState.currentIndex].product_id}
         productName={reviewState.items[reviewState.currentIndex].product_name}
-        shopId={reviewState.vendorId}
-        orderId={reviewState.orderId}
         onClose={closeReviewModal}
         onSuccess={handleReviewSuccess}
       />

@@ -29,11 +29,9 @@ type Rider = {
   id: string;  // maps to user_id
   user_id: string;
   vehicle_type: string | null;
-  license_number: string | null;
   status: "offline" | "available" | "busy" | "suspended";
   application_status: "pending" | "approved" | "rejected";
   created_at: string;
-  approved_at: string | null;
 };
 
 function RidersTable({ 

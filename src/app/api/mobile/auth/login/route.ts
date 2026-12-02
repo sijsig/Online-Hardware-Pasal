@@ -30,7 +30,7 @@ export async function POST(request: NextRequest) {
     // Get user profile
     const { data: profile } = await supabase
       .from("profiles")
-      .select("id, full_name, role, phone, avatar_url")
+      .select("id, full_name, role, phone")
       .eq("id", data.user.id)
       .single();
     
@@ -40,7 +40,7 @@ export async function POST(request: NextRequest) {
         user: {
           id: data.user.id,
           email: data.user.email,
-          ...profile,
+          ...(profile ?? {}),
         },
         session: {
           access_token: data.session.access_token,

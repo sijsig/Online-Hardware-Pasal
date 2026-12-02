@@ -57,7 +57,7 @@ export function RevenueChart({ period = 'monthly', height = 200, width = 300 }: 
       setError(null);
       try {
         const { data: shop, error: shopError } = await supabase
-          .from('shops')
+          .from('vendors')
           .select('id')
           .eq('owner_id', session.user.id)
           .maybeSingle();

@@ -8,7 +8,6 @@ import { supabase } from '@/lib/supabase';
 import type {
   // Inputs
   FindNearestVendorInput,
-  FindNearestRiderInput,
   CalculateCommissionOutput,
   CalculateRiderIncentiveOutput,
   AutoAssignRiderInput,
@@ -23,7 +22,6 @@ import type {
   SearchNearbyProductsInput,
   // Outputs
   NearestVendor,
-  NearestRider,
   NearbyProduct,
   // Table types
   Rider,
@@ -59,16 +57,32 @@ function handleRpcError(error: unknown, operation: string): never {
 
 /** Find nearest vendors with a product in stock */
 export async function findNearestVendor(input: FindNearestVendorInput): Promise<NearestVendor[]> {
-  const { data, error } = await supabase.rpc('find_nearest_vendor', input);
-  if (error) handleRpcError(error, 'find_nearest_vendor');
-  return (data ?? []) as NearestVendor[];
-}
+  const { data: product, error: productError } = await supabase
+    .from('products')
+    .select('name')
+    .eq('id', input.p_product_id)
+    .maybeSingle();
+  if (productError) handleRpcError(productError, 'find_nearest_vendor_product');
+  if (!product) return [];
 
-/** Find nearest available riders */
-export async function findNearestRider(input: FindNearestRiderInput): Promise<NearestRider[]> {
-  const { data, error } = await supabase.rpc('find_nearest_rider', input);
-  if (error) handleRpcError(error, 'find_nearest_rider');
-  return (data ?? []) as NearestRider[];
+  const { data, error } = await supabase.rpc('search_nearby_products', {
+    p_query: product.name,
+    p_latitude: input.p_latitude,
+    p_longitude: input.p_longitude,
+    p_radius_meters: Math.max(1, Math.round((input.p_radius_km ?? 20) * 1000)),
+    p_limit: 100,
+  });
+  if (error) handleRpcError(error, 'search_nearby_products');
+  return (data ?? [])
+    .filter((listing) => listing.product_id === input.p_product_id)
+    .map((listing) => ({
+      vendor_id: listing.vendor_id,
+      vendor_name: listing.vendor_name,
+      distance_km: listing.distance_meters / 1000,
+      price: listing.price,
+      stock_quantity: listing.available_stock,
+      estimated_delivery_minutes: listing.estimated_delivery_minutes,
+    })) as NearestVendor[];
 }
 
 /** Calculate commission for an order */
@@ -93,34 +107,62 @@ export async function calculateRiderIncentive(
 
 /** Auto-assign nearest rider to order */
 export async function autoAssignRider(input: AutoAssignRiderInput): Promise<string> {
-  const { data, error } = await supabase.rpc('auto_assign_rider', input);
-  if (error) handleRpcError(error, 'auto_assign_rider');
+  const { data, error } = await supabase.rpc('dispatch_confirmed_order', input);
+  if (error) handleRpcError(error, 'dispatch_confirmed_order');
   return data as string;
 }
 
 /** Vendor confirms order (reserves stock, creates commission) */
 export async function vendorConfirmOrder(input: VendorConfirmOrderInput): Promise<void> {
-  const { error } = await supabase.rpc('vendor_confirm_order', input);
-  if (error) handleRpcError(error, 'vendor_confirm_order');
+  const { error } = await supabase.rpc('vendor_update_order_status', { ...input, p_next_status: 'confirmed' });
+  if (error) handleRpcError(error, 'vendor_update_order_status');
 }
 
 /** Vendor marks order ready for pickup */
 export async function vendorReadyForPickup(input: VendorReadyForPickupInput): Promise<void> {
-  const { error } = await supabase.rpc('vendor_ready_for_pickup', input);
-  if (error) handleRpcError(error, 'vendor_ready_for_pickup');
+  const { error } = await supabase.rpc('vendor_update_order_status', { ...input, p_next_status: 'ready_for_pickup' });
+  if (error) handleRpcError(error, 'vendor_update_order_status');
 }
 
 // ===== RIDER RPCs =====
 
 /** Rider picks up order */
 export async function riderPickupOrder(input: RiderPickupOrderInput): Promise<void> {
-  const { error } = await supabase.rpc('rider_pickup_order', input);
+  const { data: assignment, error: assignmentError } = await supabase
+    .from('delivery_assignments')
+    .select('id')
+    .eq('order_id', input.p_order_id)
+    .eq('rider_id', input.p_rider_id)
+    .eq('status', 'accepted')
+    .maybeSingle();
+  if (assignmentError) handleRpcError(assignmentError, 'find_rider_assignment');
+  if (!assignment) throw new MarketplaceError('Accepted delivery assignment not found', 'NOT_FOUND');
+  const { error } = await supabase.rpc('rider_update_delivery', {
+    p_assignment_id: assignment.id,
+    p_action: 'pickup',
+    p_cash_collected: false,
+  });
   if (error) handleRpcError(error, 'rider_pickup_order');
 }
 
 /** Rider delivers order (releases stock, creates incentive, records COD) */
 export async function riderDeliverOrder(input: RiderDeliverOrderInput): Promise<void> {
-  const { error } = await supabase.rpc('rider_deliver_order', input);
+  const { data: assignment, error: assignmentError } = await supabase
+    .from('delivery_assignments')
+    .select('id')
+    .eq('order_id', input.p_order_id)
+    .eq('rider_id', input.p_rider_id)
+    .eq('status', 'picked_up')
+    .maybeSingle();
+  if (assignmentError) handleRpcError(assignmentError, 'find_rider_assignment');
+  if (!assignment) throw new MarketplaceError('Picked up delivery assignment not found', 'NOT_FOUND');
+  const { error } = await supabase.rpc('rider_complete_delivery', {
+    p_assignment_id: assignment.id,
+    p_cash_collected: input.p_cod_collected ?? true,
+    p_cod_amount: input.p_cod_amount,
+    p_photos: input.p_proof_image_url ? [input.p_proof_image_url] : [],
+    p_notes: input.p_collection_notes ?? undefined,
+  });
   if (error) handleRpcError(error, 'rider_deliver_order');
 }
 
@@ -134,8 +176,8 @@ export async function adminVerifyPayment(input: AdminVerifyPaymentInput): Promis
 
 /** Admin processes vendor payout */
 export async function adminProcessVendorPayout(input: AdminProcessVendorPayoutInput): Promise<void> {
-  const { error } = await supabase.rpc('admin_process_vendor_payout', input);
-  if (error) handleRpcError(error, 'admin_process_vendor_payout');
+  const { error } = await supabase.rpc('admin_record_vendor_payout', input);
+  if (error) handleRpcError(error, 'admin_record_vendor_payout');
 }
 
 /** Admin processes rider incentive payout */
@@ -148,7 +190,7 @@ export async function adminProcessRiderPayout(input: AdminProcessRiderPayoutInpu
 export async function getAdminDashboardMetrics(): Promise<AdminDashboardMetrics> {
   const { data, error } = await supabase.rpc('admin_dashboard_metrics');
   if (error) handleRpcError(error, 'admin_dashboard_metrics');
-  return (data ?? [])[0] as AdminDashboardMetrics;
+  return data as AdminDashboardMetrics;
 }
 
 // ===== CUSTOMER/SEARCH RPCs =====
@@ -165,13 +207,13 @@ export async function searchNearbyProducts(input: SearchNearbyProductsInput): Pr
 /** Subscribe to new orders for a vendor */
 export function subscribeToVendorOrders(
   vendorId: string,
-  callback: (payload: { new: { id: string; shop_id: string } }) => void
+  callback: (payload: { new: { id: string; vendor_id: string } }) => void
 ) {
   return supabase
     .channel(`vendor_orders:${vendorId}`)
     .on(
       'postgres_changes',
-      { event: 'INSERT', schema: 'public', table: 'orders', filter: `shop_id=eq.${vendorId}` },
+      { event: 'INSERT', schema: 'public', table: 'orders', filter: `vendor_id=eq.${vendorId}` },
       callback
     )
     .subscribe();
@@ -216,10 +258,9 @@ export const ORDER_STATUS_FLOW: Record<string, string[]> = {
   ready_for_pickup: ['picked_up', 'cancelled'],
   picked_up: ['out_for_delivery', 'cancelled'],
   out_for_delivery: ['delivered', 'cancelled'],
-  delivered: ['returned', 'disputed'],
+  delivered: [],
   cancelled: [],
-  returned: [],
-  disputed: [],
+  rejected: [],
 };
 
 export function canTransition(from: string, to: string): boolean {

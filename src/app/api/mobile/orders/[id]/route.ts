@@ -1,79 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 
-interface Rider {
-  id: string;
-  name: string;
-  phone: string;
-  vehicle_type: string;
-  vehicle_number: string;
-  current_location: any;
-}
-
-interface DeliveryAssignment {
-  id: string;
-  rider_id: string;
-  status: string;
-  assigned_at: string;
-  picked_up_at: string | null;
-  delivered_at: string | null;
-  riders?: Rider[];
-}
-
-interface Shop {
-  id: string;
-  name: string;
-  slug: string;
-  phone: string;
-  address_line: string;
-  city: string;
-  district: string;
-}
-
-interface Product {
-  id: string;
-  name: string;
-  brand: string | null;
-  model: string | null;
-  unit: string;
-  images: string[];
-}
-
-interface OrderItem {
-  id: string;
-  quantity: number;
-  unit_price: number;
-  total_price: number;
-  products?: Product[];
-}
-
-interface OrderStatusHistory {
-  id: string;
-  status: string;
-  note: string | null;
-  created_at: string;
-}
-
-interface Order {
-  id: string;
-  status: string;
-  subtotal: number;
-  delivery_fee: number;
-  discount: number;
-  tax: number;
-  total: number;
-  payment_method: string;
-  payment_status: string;
-  customer_lat: number | null;
-  customer_lng: number | null;
-  created_at: string;
-  updated_at: string;
-  shops?: Shop[];
-  order_items?: OrderItem[];
-  delivery_assignments?: DeliveryAssignment[];
-  order_status_history?: OrderStatusHistory[];
-}
-
 export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
@@ -94,19 +21,19 @@ export async function GET(
     const { data: order, error } = await supabase
       .from("orders")
       .select(`
-        id, status, subtotal, delivery_fee, discount, tax, total,
-        payment_method, payment_status, customer_lat, customer_lng,
+        id, status, subtotal, delivery_fee, discount, total,
+        payment_method, payment_status, delivery_address_snapshot,
         created_at, updated_at,
-        shops (id, name, slug, phone, address_line, city, district),
+        vendors (id, name, slug, phone, address_line, city, district, estimated_delivery_minutes),
         order_items (
-          id, quantity, unit_price, total_price,
-          products (id, name, brand, model, unit, images)
+          id, quantity, unit_price_snapshot, line_total, product_name_snapshot, unit_snapshot,
+          vendor_products (product_id, products (id, name, brand, model, unit))
         ),
         delivery_assignments (
-          id, rider_id, status, assigned_at, picked_up_at, delivered_at,
-          riders (id, name, phone, vehicle_type, vehicle_number, current_location)
+          id, rider_id, status, offered_at, accepted_at, picked_up_at, delivered_at,
+          riders (user_id, vehicle_type, current_location, profiles (full_name, phone))
         ),
-        order_status_history (id, status, note, created_at)
+        order_status_history (id, from_status, to_status, note, created_at)
       `)
       .eq("id", id)
       .eq("customer_id", user.id)
@@ -122,28 +49,13 @@ export async function GET(
       throw error;
     }
     
-    const orderData = order as Order;
-    
-    // Calculate estimated delivery time based on status
-    let estimatedDelivery = null;
-    if (orderData.delivery_assignments && orderData.delivery_assignments.length > 0) {
-      const assignment = orderData.delivery_assignments[0];
-      const riderArr = assignment.riders;
-      const rider = riderArr && riderArr.length > 0 ? riderArr[0] : null;
-      const shopArr = orderData.shops;
-      const shop = shopArr && shopArr.length > 0 ? shopArr[0] : null;
-      
-      if (rider && rider.current_location && shop) {
-        // Would calculate actual ETA here
-      }
-      estimatedDelivery = (assignment as any).estimated_delivery_minutes || 
-        (shop as any).estimated_delivery_minutes || 45;
-    }
+    const vendor = Array.isArray(order.vendors) ? order.vendors[0] : order.vendors;
+    const estimatedDelivery = vendor?.estimated_delivery_minutes ?? 45;
     
     return NextResponse.json({
       success: true,
       data: {
-        ...orderData,
+        ...order,
         estimatedDelivery,
       },
     });
@@ -191,61 +103,27 @@ export async function PATCH(
     }
     
     if (action === "cancel") {
-      if (!["pending", "confirmed"].includes(order.status)) {
+      if (order.status !== "pending") {
         return NextResponse.json(
           { success: false, error: "Order cannot be cancelled" },
           { status: 400 }
         );
       }
       
-      const { error } = await supabase
-        .from("orders")
-        .update({ status: "cancelled", updated_at: new Date().toISOString() })
-        .eq("id", id);
-      
+      const { error } = await supabase.rpc("cancel_pending_order", {
+        p_order_id: id,
+        p_note: "Cancelled by customer",
+      });
       if (error) throw error;
-      
-      await supabase
-        .from("order_status_history")
-        .insert({
-          order_id: id,
-          status: "cancelled",
-          note: "Cancelled by customer",
-        });
       
       return NextResponse.json({ success: true });
     }
     
     if (action === "confirm_delivery") {
-      if (order.status !== "out_for_delivery") {
-        return NextResponse.json(
-          { success: false, error: "Order not out for delivery" },
-          { status: 400 }
-        );
-      }
-      
-      const { error } = await supabase
-        .from("orders")
-        .update({ status: "delivered", updated_at: new Date().toISOString() })
-        .eq("id", id);
-      
-      if (error) throw error;
-      
-      await supabase
-        .from("order_status_history")
-        .insert({
-          order_id: id,
-          status: "delivered",
-          note: "Confirmed delivered by customer",
-        });
-      
-      // Update delivery assignment
-      await supabase
-        .from("delivery_assignments")
-        .update({ status: "delivered", delivered_at: new Date().toISOString() })
-        .eq("order_id", id);
-      
-      return NextResponse.json({ success: true });
+      return NextResponse.json(
+        { success: false, error: "Delivery completion is recorded by the assigned rider." },
+        { status: 403 }
+      );
     }
     
     return NextResponse.json(

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Alert, Linking, RefreshControl, ScrollView, Text, View, StyleSheet } from 'react-native';
-import { Link, router } from 'expo-router';
+import { RefreshControl, ScrollView, Text, View, StyleSheet } from 'react-native';
+import { router } from 'expo-router';
 import { AppButton, Card, Field, Notice, PageHeader, Screen, SectionTitle } from '@/src/components/ui';
 import { useAuth } from '@/src/auth/auth-provider';
 import { supabase } from '@/src/lib/supabase';
@@ -12,7 +12,7 @@ export type Payout = {
   commission_id: string;
   order_id: string;
   amount: number;
-  status: 'pending' | 'processing' | 'paid' | 'failed';
+  status: 'pending' | 'earned' | 'paid' | 'void';
   payout_reference: string | null;
   bank_account: {
     account_name: string;
@@ -33,7 +33,7 @@ export type BankDetails = {
 };
 
 export default function PayoutsScreen() {
-  const { session, profile } = useAuth();
+  const { session } = useAuth();
   const [payouts, setPayouts] = useState<Payout[]>([]);
   const [bankDetails, setBankDetails] = useState<BankDetails | null>(null);
   const [loading, setLoading] = useState(true);
@@ -54,7 +54,7 @@ export default function PayoutsScreen() {
     setError('');
     try {
       const { data: shop, error: shopError } = await supabase
-        .from('shops')
+        .from('vendors')
         .select('id')
         .eq('owner_id', session.user.id)
         .maybeSingle();
@@ -66,26 +66,29 @@ export default function PayoutsScreen() {
         return;
       }
 
-      // Load bank details from shop metadata or separate table
-      const { data: shopData } = await supabase
-        .from('shops')
-        .select('bank_account_name, bank_account_number, bank_name, bank_branch')
-        .eq('id', shop.id)
+      const { data: payoutAccount, error: accountError } = await supabase
+        .from('vendor_payout_accounts')
+        .select('account_name,account_number,bank_name,bank_branch')
+        .eq('vendor_id', shop.id)
         .maybeSingle();
+      if (accountError) throw accountError;
 
-      if (shopData) {
+      if (payoutAccount) {
         setBankDetails({
-          account_name: shopData.bank_account_name ?? '',
-          account_number: shopData.bank_account_number ?? '',
-          bank_name: shopData.bank_name ?? '',
-          branch: shopData.bank_branch ?? '',
+          account_name: payoutAccount.account_name,
+          account_number: payoutAccount.account_number,
+          bank_name: payoutAccount.bank_name,
+          branch: payoutAccount.bank_branch ?? '',
         });
         setBankForm({
-          account_name: shopData.bank_account_name ?? '',
-          account_number: shopData.bank_account_number ?? '',
-          bank_name: shopData.bank_name ?? '',
-          branch: shopData.bank_branch ?? '',
+          account_name: payoutAccount.account_name,
+          account_number: payoutAccount.account_number,
+          bank_name: payoutAccount.bank_name,
+          branch: payoutAccount.bank_branch ?? '',
         });
+      } else {
+        setBankDetails(null);
+        setBankForm({ account_name: '', account_number: '', bank_name: '', branch: '' });
       }
 
       // Load commissions that can be paid out
@@ -97,7 +100,7 @@ export default function PayoutsScreen() {
           vendor_payout,
           status,
           payout_reference,
-          paid_out_at,
+          paid_at,
           created_at
         `)
         .eq('vendor_id', shop.id)
@@ -110,12 +113,12 @@ export default function PayoutsScreen() {
         commission_id: c.id,
         order_id: c.order_id,
         amount: Number(c.vendor_payout),
-        status: c.status === 'paid_out' ? 'paid' : c.status === 'earned' ? 'pending' : 'failed',
+        status: c.status as Payout['status'],
         payout_reference: c.payout_reference,
         bank_account: bankDetails,
         requested_at: c.created_at,
-        processed_at: c.paid_out_at,
-        paid_at: c.paid_out_at,
+        processed_at: c.paid_at,
+        paid_at: c.paid_at,
       }));
 
       setPayouts(formattedPayouts);
@@ -149,7 +152,7 @@ export default function PayoutsScreen() {
 
     try {
       const { data: shop } = await supabase
-        .from('shops')
+        .from('vendors')
         .select('id')
         .eq('owner_id', session.user.id)
         .maybeSingle();
@@ -157,14 +160,14 @@ export default function PayoutsScreen() {
       if (!shop) throw new Error('Shop not found');
 
       const { error } = await supabase
-        .from('shops')
-        .update({
-          bank_account_name: bankForm.account_name,
-          bank_account_number: bankForm.account_number,
-          bank_name: bankForm.bank_name,
-          bank_branch: bankForm.branch,
-        })
-        .eq('id', shop.id);
+        .from('vendor_payout_accounts')
+        .upsert({
+          vendor_id: shop.id,
+          account_name: bankForm.account_name.trim(),
+          account_number: bankForm.account_number.trim(),
+          bank_name: bankForm.bank_name.trim(),
+          bank_branch: bankForm.branch.trim() || null,
+        }, { onConflict: 'vendor_id' });
 
       if (error) throw error;
 
@@ -174,34 +177,6 @@ export default function PayoutsScreen() {
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Failed to save bank details');
     }
-  };
-
-  const requestPayout = async (commissionId: string, amount: number) => {
-    Alert.alert(
-      'Request Payout',
-      `Request payout of ${money(amount)}? This will be processed by the marketplace admin.`,
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Request',
-          onPress: async () => {
-            setError('');
-            setSuccess('');
-            try {
-              // In a real app, this would create a payout request record
-              // For now, we'll just show a success message
-              setSuccess(`Payout request for ${money(amount)} submitted. Admin will process within 1-2 business days.`);
-            } catch (e) {
-              setError(e instanceof Error ? e.message : 'Failed to request payout');
-            }
-          },
-        },
-      ]
-    );
-  };
-
-  const copyToClipboard = (text: string) => {
-    Alert.alert('Copied', `${text} copied to clipboard`);
   };
 
   useEffect(() => {
@@ -224,7 +199,7 @@ export default function PayoutsScreen() {
   }
 
   const pendingAmount = payouts
-    .filter((p) => p.status === 'pending')
+    .filter((p) => p.status === 'pending' || p.status === 'earned')
     .reduce((sum, p) => sum + p.amount, 0);
 
   const paidAmount = payouts
@@ -319,25 +294,18 @@ export default function PayoutsScreen() {
                   <View style={[
                     styles.statusBadge,
                     payout.status === 'paid' && styles.statusPaid,
-                    payout.status === 'pending' && styles.statusPending,
-                    payout.status === 'processing' && styles.statusProcessing,
-                    payout.status === 'failed' && styles.statusFailed,
+                    (payout.status === 'earned' || payout.status === 'pending') && styles.statusPending,
+                    payout.status === 'void' && styles.statusFailed,
                   ]}>
                     <Text style={[
                       styles.statusText,
                       payout.status === 'paid' && styles.statusTextPaid,
-                      payout.status === 'pending' && styles.statusTextPending,
-                      payout.status === 'processing' && styles.statusTextProcessing,
-                      payout.status === 'failed' && styles.statusTextFailed,
+                      (payout.status === 'earned' || payout.status === 'pending') && styles.statusTextPending,
+                      payout.status === 'void' && styles.statusTextFailed,
                     ]}>
-                      {payout.status.charAt(0).toUpperCase() + payout.status.slice(1)}
+                      {payout.status === 'paid' ? 'Paid' : payout.status === 'void' ? 'Voided' : 'Awaiting payout'}
                     </Text>
                   </View>
-                  {payout.status === 'pending' && bankDetails?.account_number && (
-                    <View style={{ minWidth: 120 }}>
-                      <AppButton title="Request Payout" variant="secondary" onPress={() => requestPayout(payout.commission_id, payout.amount)} />
-                    </View>
-                  )}
                 </View>
               </View>
             </Card>
@@ -378,11 +346,9 @@ const styles = StyleSheet.create({
   },
   statusPaid: { backgroundColor: colors.greenSoft },
   statusPending: { backgroundColor: colors.amberSoft },
-  statusProcessing: { backgroundColor: colors.blueSoft },
   statusFailed: { backgroundColor: colors.redSoft },
   statusText: { fontSize: 11, fontWeight: '800' },
   statusTextPaid: { color: colors.green },
   statusTextPending: { color: colors.amber },
-  statusTextProcessing: { color: colors.blue },
   statusTextFailed: { color: colors.red },
 });

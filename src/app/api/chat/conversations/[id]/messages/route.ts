@@ -14,25 +14,15 @@ export async function GET(
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    // Verify user is participant in conversation
     const { data: conversation, error: convError } = await supabase
       .from("conversations")
-      .select("id, customer_id, vendor_id, rider_id")
+      .select("id")
       .eq("id", id)
       .maybeSingle();
 
     if (convError) throw convError;
     if (!conversation) {
       return NextResponse.json({ error: "Conversation not found" }, { status: 404 });
-    }
-
-    const isParticipant = 
-      conversation.customer_id === user.id ||
-      conversation.vendor_id === user.id ||
-      conversation.rider_id === user.id;
-
-    if (!isParticipant) {
-      return NextResponse.json({ error: "Not a participant" }, { status: 403 });
     }
 
     // Get messages
@@ -88,27 +78,6 @@ export async function POST(
 
     if (!content || !content.trim()) {
       return NextResponse.json({ error: "Content is required" }, { status: 400 });
-    }
-
-    // Verify user is participant
-    const { data: conversation, error: convError } = await supabase
-      .from("conversations")
-      .select("id, customer_id, vendor_id, rider_id")
-      .eq("id", id)
-      .maybeSingle();
-
-    if (convError) throw convError;
-    if (!conversation) {
-      return NextResponse.json({ error: "Conversation not found" }, { status: 404 });
-    }
-
-    const isParticipant = 
-      conversation.customer_id === user.id ||
-      conversation.vendor_id === user.id ||
-      conversation.rider_id === user.id;
-
-    if (!isParticipant) {
-      return NextResponse.json({ error: "Not a participant" }, { status: 403 });
     }
 
     // Send message

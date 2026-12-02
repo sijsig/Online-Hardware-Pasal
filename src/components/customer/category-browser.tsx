@@ -60,7 +60,7 @@ export function CategoryBrowser({
       try {
         const supabase = createClient();
         const { data, error } = await supabase.rpc("search_nearby_products", {
-          p_query: query.trim() || null,
+          p_query: query.trim(),
           p_latitude: coords.latitude,
           p_longitude: coords.longitude,
           p_radius_meters: 10000,

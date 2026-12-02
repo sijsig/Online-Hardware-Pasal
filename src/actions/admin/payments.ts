@@ -17,14 +17,10 @@ export async function recordPayout(commissionId: string, payoutReference: string
   
   if (profile?.role !== "admin") throw new Error("Forbidden");
 
-  const { error } = await supabase
-    .from("commissions")
-    .update({ 
-      status: "paid", 
-      payout_reference: payoutReference,
-      paid_at: new Date().toISOString()
-    })
-    .eq("id", commissionId);
+  const { error } = await supabase.rpc("admin_record_vendor_payout", {
+    p_commission_id: commissionId,
+    p_reference: payoutReference,
+  });
 
   if (error) throw error;
 
@@ -34,7 +30,7 @@ export async function recordPayout(commissionId: string, payoutReference: string
   return { success: true };
 }
 
-export async function recordCashCollection(paymentId: string, orderId: string) {
+export async function recordCashCollection(paymentId: string) {
   const supabase = await createClient();
   
   const { data: { user } } = await supabase.auth.getUser();
@@ -48,13 +44,9 @@ export async function recordCashCollection(paymentId: string, orderId: string) {
   
   if (profile?.role !== "admin") throw new Error("Forbidden");
 
-  const { error } = await supabase
-    .from("payments")
-    .update({ 
-      status: "collected",
-      cash_collected_at: new Date().toISOString()
-    })
-    .eq("order_id", orderId);
+  const { error } = await supabase.rpc("admin_verify_payment", {
+    p_payment_id: paymentId,
+  });
 
   if (error) throw error;
 

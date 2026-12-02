@@ -19,8 +19,7 @@ type OrderDetail = {
   total: number;
   subtotal: number;
   delivery_fee: number;
-  commission_rate: number;
-  commission_amount: number;
+  commission_rate_snapshot: number;
   status: string;
   payment_method: string;
   payment_status: string;
@@ -31,20 +30,15 @@ type OrderDetail = {
     full_name?: string;
   };
   created_at: string;
-  confirmed_at: string | null;
-  delivered_at: string | null;
 };
 
 type OrderItem = {
   id: string;
-  product_id: string;
-  product_name: string;
-  product_brand: string | null;
-  product_model: string | null;
-  unit: string;
+  product_name_snapshot: string;
+  unit_snapshot: string;
   quantity: number;
-  unit_price: number;
-  total_price: number;
+  unit_price_snapshot: number;
+  line_total: number;
 };
 
 type Vendor = {
@@ -60,14 +54,13 @@ type Customer = {
   id: string;
   full_name: string | null;
   phone: string | null;
-  email: string | null;
 };
 
 type DeliveryAssignment = {
   id: string;
-  rider_id: string;
+  rider_id: string | null;
   status: string;
-  created_at: string;
+  offered_at: string;
   picked_up_at: string | null;
   delivered_at: string | null;
 };
@@ -91,6 +84,18 @@ async function getOrderItems(orderId: string): Promise<OrderItem[]> {
   return (data as OrderItem[]) ?? [];
 }
 
+type OrderStatusEvent = { to_status: string; created_at: string };
+
+async function getOrderStatusEvents(orderId: string): Promise<OrderStatusEvent[]> {
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from("order_status_history")
+    .select("to_status,created_at")
+    .eq("order_id", orderId)
+    .order("created_at");
+  return (data as OrderStatusEvent[]) ?? [];
+}
+
 async function getVendor(vendorId: string): Promise<Vendor | null> {
   const supabase = await createClient();
   const { data } = await supabase
@@ -105,7 +110,7 @@ async function getCustomer(customerId: string): Promise<Customer | null> {
   const supabase = await createClient();
   const { data } = await supabase
     .from("profiles")
-    .select("id, full_name, phone, email")
+    .select("id, full_name, phone")
     .eq("id", customerId)
     .maybeSingle();
   return data as Customer | null;
@@ -117,7 +122,7 @@ async function getDeliveryAssignment(orderId: string): Promise<DeliveryAssignmen
     .from("delivery_assignments")
     .select("*")
     .eq("order_id", orderId)
-    .order("created_at", { ascending: false })
+    .order("offered_at", { ascending: false })
     .limit(1)
     .maybeSingle();
   return data as DeliveryAssignment | null;
@@ -127,24 +132,29 @@ const statusConfig = {
   pending: { label: "Pending", className: "bg-yellow-100 text-yellow-700", step: 1 },
   confirmed: { label: "Confirmed", className: "bg-blue-100 text-blue-700", step: 2 },
   preparing: { label: "Preparing", className: "bg-purple-100 text-purple-700", step: 3 },
-  delivering: { label: "Delivering", className: "bg-orange-100 text-orange-700", step: 4 },
-  delivered: { label: "Delivered", className: "bg-green-100 text-green-700", step: 5 },
+  ready_for_pickup: { label: "Ready for pickup", className: "bg-indigo-100 text-indigo-700", step: 4 },
+  picked_up: { label: "Picked up", className: "bg-orange-100 text-orange-700", step: 5 },
+  out_for_delivery: { label: "Out for delivery", className: "bg-orange-100 text-orange-700", step: 6 },
+  delivered: { label: "Delivered", className: "bg-green-100 text-green-700", step: 7 },
   cancelled: { label: "Cancelled", className: "bg-red-100 text-red-700", step: 0 },
+  rejected: { label: "Rejected", className: "bg-red-100 text-red-700", step: 0 },
 } as const;
 
-const statusOrder = ["pending", "confirmed", "preparing", "delivering", "delivered"] as const;
+const statusOrder = ["pending", "confirmed", "preparing", "ready_for_pickup", "picked_up", "out_for_delivery", "delivered"] as const;
 
 export default async function OrderDetailPage({ params }: Props) {
   const { id } = await params;
-  const [order, items, vendor, customer, delivery] = await Promise.all([
-    getOrderDetail(id),
-    getOrderItems(id),
-    getOrderDetail(id).then(o => o?.vendor_id ? getVendor(o.vendor_id) : null),
-    getOrderDetail(id).then(o => o?.customer_id ? getCustomer(o.customer_id) : null),
-    getDeliveryAssignment(id),
-  ]);
-
+  const order = await getOrderDetail(id);
   if (!order) notFound();
+  const [items, vendor, customer, delivery, statusEvents] = await Promise.all([
+    getOrderItems(id),
+    getVendor(order.vendor_id),
+    getCustomer(order.customer_id),
+    getDeliveryAssignment(id),
+    getOrderStatusEvents(id),
+  ]);
+  const statusTimestamps = new Map(statusEvents.map((event) => [event.to_status, event.created_at]));
+  const commissionAmount = Number((order.subtotal * order.commission_rate_snapshot).toFixed(2));
 
   const currentStatus = statusConfig[order.status as keyof typeof statusConfig] || { label: order.status, className: "bg-gray-100 text-gray-700", step: 0 };
   const currentStep = currentStatus.step;
@@ -212,10 +222,7 @@ export default async function OrderDetailPage({ params }: Props) {
                       {config.label}
                     </p>
                     {(() => {
-                      const timestamp = 
-                        status === "confirmed" ? order.confirmed_at :
-                        status === "delivered" ? order.delivered_at :
-                        status === "pending" ? order.created_at : null;
+                      const timestamp = statusTimestamps.get(status) ?? (status === "pending" ? order.created_at : null);
                       return timestamp ? (
                         <p className="text-sm text-gray-500 mt-0.5">
                           {new Date(timestamp).toLocaleString("en-NP", {
@@ -256,15 +263,13 @@ export default async function OrderDetailPage({ params }: Props) {
                 <div key={item.id} className="flex items-center gap-4 px-6 py-4 hover:bg-gray-50">
                   <div className="w-16 h-16 rounded-lg bg-gray-100 flex items-center justify-center text-2xl">🔧</div>
                   <div className="flex-1 min-w-0">
-                    <p className="font-medium text-gray-900 truncate">{item.product_name}</p>
-                    <p className="text-sm text-gray-500">
-                      {item.product_brand || "No brand"} · {item.product_model || "No model"} · {item.unit}
-                    </p>
+                    <p className="font-medium text-gray-900 truncate">{item.product_name_snapshot}</p>
+                    <p className="text-sm text-gray-500">Sold by {item.unit_snapshot}</p>
                   </div>
                   <div className="text-right">
                     <p className="font-medium text-gray-900">Qty: {item.quantity}</p>
-                    <p className="text-sm text-gray-500">Rs. {Number(item.unit_price).toLocaleString("en-NP")} each</p>
-                    <p className="font-medium text-gray-900">Rs. {Number(item.total_price).toLocaleString("en-NP")}</p>
+                    <p className="text-sm text-gray-500">Rs. {Number(item.unit_price_snapshot).toLocaleString("en-NP")} each</p>
+                    <p className="font-medium text-gray-900">Rs. {Number(item.line_total).toLocaleString("en-NP")}</p>
                   </div>
                 </div>
               ))}
@@ -282,12 +287,12 @@ export default async function OrderDetailPage({ params }: Props) {
                 <dd className="font-bold text-lg text-gray-900">Rs. {Number(order.total).toLocaleString("en-NP")}</dd>
               </div>
               <div className="border-t border-gray-200 pt-3 flex justify-between text-sm text-gray-500">
-                <dt>Commission ({(order.commission_rate * 100).toFixed(1)}%)</dt>
-                <dd>Rs. {Number(order.commission_amount).toLocaleString("en-NP")}</dd>
+                <dt>Commission ({(order.commission_rate_snapshot * 100).toFixed(1)}%)</dt>
+                <dd>Rs. {commissionAmount.toLocaleString("en-NP")}</dd>
               </div>
               <div className="flex justify-between text-sm text-gray-500">
                 <dt>Vendor Payout</dt>
-                <dd>Rs. {Number(order.subtotal - order.commission_amount).toLocaleString("en-NP")}</dd>
+                <dd>Rs. {Number(order.subtotal - commissionAmount).toLocaleString("en-NP")}</dd>
               </div>
             </dl>
           </section>
@@ -302,7 +307,6 @@ export default async function OrderDetailPage({ params }: Props) {
               <div className="space-y-3">
                 <p className="font-medium text-gray-900">{customer.full_name || "Unknown"}</p>
                 <p className="text-sm text-gray-500">{customer.phone || "No phone"}</p>
-                <p className="text-sm text-gray-500">{customer.email || "No email"}</p>
               </div>
             ) : (
               <p className="text-gray-500">Customer info not available</p>
@@ -340,9 +344,9 @@ export default async function OrderDetailPage({ params }: Props) {
             <section className="rounded-xl border border-gray-200 bg-white p-6">
               <h2 className="text-lg font-semibold text-gray-900 mb-4">Delivery</h2>
               <div className="space-y-3">
-                <p className="text-sm text-gray-500">Rider: <span className="font-medium text-gray-900 font-mono">{delivery.rider_id.slice(0, 8).toUpperCase()}</span></p>
+                <p className="text-sm text-gray-500">Rider: <span className="font-medium text-gray-900 font-mono">{delivery.rider_id?.slice(0, 8).toUpperCase() ?? "Unassigned"}</span></p>
                 <p className="text-sm text-gray-500">Status: <span className="font-medium text-gray-900 capitalize">{delivery.status}</span></p>
-                <p className="text-sm text-gray-500">Assigned: <span className="font-medium text-gray-900">{new Date(delivery.created_at).toLocaleString("en-NP", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Kathmandu" })}</span></p>
+                <p className="text-sm text-gray-500">Offered: <span className="font-medium text-gray-900">{new Date(delivery.offered_at).toLocaleString("en-NP", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Kathmandu" })}</span></p>
                 {delivery.picked_up_at && (
                   <p className="text-sm text-gray-500">Picked up: <span className="font-medium text-gray-900">{new Date(delivery.picked_up_at).toLocaleString("en-NP", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Kathmandu" })}</span></p>
                 )}

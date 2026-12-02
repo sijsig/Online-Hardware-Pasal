@@ -15,7 +15,17 @@ interface VendorProduct {
   vendor_sku: string;
   price: string | number;
   stock_quantity: number;
-  vendors?: Vendor[];
+  reserved_quantity: number;
+  vendors?: Vendor | Vendor[] | null;
+}
+
+interface Product {
+  id: string;
+  name: string;
+  slug: string;
+  brand: string | null;
+  model: string | null;
+  unit: string;
 }
 
 interface CartItem {
@@ -24,22 +34,18 @@ interface CartItem {
   vendor_product_id: string;
   quantity: number;
   unit_price: number;
-  products?: {
-    id: string;
-    name: string;
-    slug: string;
-    brand: string | null;
-    model: string | null;
-    unit: string;
-    images: string[];
-  };
-  vendor_products?: VendorProduct[];
+  products?: Product | Product[] | null;
+  vendor_products?: VendorProduct | VendorProduct[] | null;
 }
 
 interface Cart {
   id: string;
   user_id: string;
   cart_items: CartItem[];
+}
+
+function firstRelation<T>(relation: T | T[] | null | undefined): T | undefined {
+  return Array.isArray(relation) ? relation[0] : relation ?? undefined;
 }
 
 export async function GET(request: NextRequest) {
@@ -66,10 +72,10 @@ export async function GET(request: NextRequest) {
           quantity,
           unit_price,
           products (
-            id, name, slug, brand, model, unit, images
+            id, name, slug, brand, model, unit
           ),
           vendor_products (
-            id, vendor_id, vendor_sku, price, stock_quantity,
+            id, vendor_id, vendor_sku, price, stock_quantity, reserved_quantity,
             vendors (id, name, slug, base_delivery_fee, estimated_delivery_minutes)
           )
         )
@@ -84,20 +90,19 @@ export async function GET(request: NextRequest) {
       throw error;
     }
     
-    if (!cart) {
+    const cartData = cart as unknown as Cart | null;
+    if (!cartData) {
       return NextResponse.json({ success: true, data: { items: [], total: 0 } });
     }
     
-    const items = cart.cart_items || [];
+    const items = cartData.cart_items || [];
     const subtotal = items.reduce((sum, item) => sum + item.unit_price * item.quantity, 0);
     
     const vendorMap = new Map();
     items.forEach(item => {
-      const vpArr = item.vendor_products;
-      const vp = vpArr && vpArr.length > 0 ? vpArr[0] : null;
-      const vendorArr = vp?.vendors;
-      if (vp && vendorArr && vendorArr.length > 0) {
-        const vendor = vendorArr[0];
+      const vp = firstRelation(item.vendor_products);
+      const vendor = firstRelation(vp?.vendors);
+      if (vp && vendor) {
         const vendorId = vp.vendor_id;
         if (!vendorMap.has(vendorId)) {
           vendorMap.set(vendorId, {
@@ -117,17 +122,14 @@ export async function GET(request: NextRequest) {
       totalDeliveryFee += v.vendor.base_delivery_fee;
     });
     
-    const tax = subtotal * 0.13;
-    const total = subtotal + totalDeliveryFee + tax;
+    const total = subtotal + totalDeliveryFee;
     
     return NextResponse.json({
       success: true,
       data: {
-        id: cart.id,
+        id: cartData.id,
         items: items.map(item => {
-          const vpArr = item.vendor_products;
-          const vp = vpArr && vpArr.length > 0 ? vpArr[0] : null;
-          const vendorArr = vp?.vendors;
+          const vp = firstRelation(item.vendor_products);
           return {
             id: item.id,
             productId: item.product_id,
@@ -135,13 +137,15 @@ export async function GET(request: NextRequest) {
             quantity: item.quantity,
             unitPrice: item.unit_price,
             totalPrice: item.unit_price * item.quantity,
-            product: item.products,
-            vendor: vendorArr && vendorArr.length > 0 ? vendorArr[0] : null,
+            product: (() => {
+              const product = firstRelation(item.products);
+              return product ? { ...product, images: [] } : null;
+            })(),
+            vendor: firstRelation(vp?.vendors) ?? null,
           };
         }),
         subtotal,
         deliveryFee: totalDeliveryFee,
-        tax,
         total,
         itemCount: items.length,
       },
@@ -176,15 +180,19 @@ export async function POST(request: NextRequest) {
         { status: 400 }
       );
     }
+    if (!Number.isInteger(quantity) || quantity < 1) {
+      return NextResponse.json({ success: false, error: "Quantity must be a positive whole number" }, { status: 400 });
+    }
     
     const { data: vp, error: vpError } = await supabase
       .from("vendor_products")
       .select(`
-        id, vendor_id, price, stock_quantity,
+        id, product_id, vendor_id, price, stock_quantity, reserved_quantity, approval_status,
         vendors!inner (id, name, base_delivery_fee)
       `)
       .eq("id", vendor_product_id)
       .eq("is_active", true)
+      .eq("approval_status", "approved")
       .eq("vendors.status", "active")
       .single();
     
@@ -195,9 +203,7 @@ export async function POST(request: NextRequest) {
       );
     }
     
-    // vp.vendors is an array, get first element
-    const vendorArr = (vp as any).vendors;
-    const vendor = vendorArr && vendorArr.length > 0 ? vendorArr[0] : null;
+    const vendor = (vp as any).vendors as Vendor | undefined;
     if (!vendor) {
       return NextResponse.json(
         { success: false, error: "Vendor not found" },
@@ -205,7 +211,12 @@ export async function POST(request: NextRequest) {
       );
     }
     
-    if (vp.stock_quantity < quantity) {
+    if (vp.product_id !== product_id) {
+      return NextResponse.json({ success: false, error: "Product does not match the selected vendor listing" }, { status: 400 });
+    }
+
+    const availableStock = vp.stock_quantity - vp.reserved_quantity;
+    if (availableStock < quantity) {
       return NextResponse.json(
         { success: false, error: "Insufficient stock" },
         { status: 400 }
@@ -248,7 +259,7 @@ export async function POST(request: NextRequest) {
     
     if (existingItem) {
       const newQuantity = existingItem.quantity + quantity;
-      if (newQuantity > vp.stock_quantity) {
+      if (newQuantity > availableStock) {
         return NextResponse.json(
           { success: false, error: "Insufficient stock" },
           { status: 400 }
@@ -269,7 +280,7 @@ export async function POST(request: NextRequest) {
           product_id,
           vendor_product_id,
           quantity,
-          unit_price: parseFloat(vp.price),
+          unit_price: Number(vp.price),
         });
       
       if (insertError) throw insertError;
@@ -394,9 +405,8 @@ export async function PATCH(request: NextRequest) {
       );
     }
     
-    // vendor_products is an array
-    const vpArr = (item as any).vendor_products;
-    const stockQuantity = vpArr && vpArr.length > 0 ? vpArr[0].stock_quantity : 0;
+    const listing = (item as any).vendor_products;
+    const stockQuantity = listing ? listing.stock_quantity - listing.reserved_quantity : 0;
     
     if (quantity > stockQuantity) {
       return NextResponse.json(

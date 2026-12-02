@@ -9,7 +9,7 @@ import { supabase } from '@/src/lib/supabase';
 import { colors } from '@/src/theme';
 import { OrderTrackingMap, useRiderLocation } from '@/src/components/order-tracking-map';
 
-type Order = { id: string; status: string; payment_status: string; payment_method: string; subtotal: number; delivery_fee: number; discount: number; total: number; created_at: string; delivery_address_snapshot: Record<string, unknown>; vendors: { name: string; phone: string; latitude?: number; longitude?: number } | null };
+type Order = { id: string; status: string; payment_status: string; payment_method: string; subtotal: number; delivery_fee: number; discount: number; total: number; created_at: string; delivery_address_snapshot: Record<string, unknown>; vendors: { name: string; phone: string; location?: unknown } | null };
 type OrderItem = { id: string; product_name_snapshot: string; unit_snapshot: string; unit_price_snapshot: number; quantity: number; line_total: number };
 type History = { id: number; from_status: string | null; to_status: string; note: string | null; created_at: string };
 type Assignment = { status: string; accepted_at: string | null; picked_up_at: string | null; delivered_at: string | null };
@@ -26,7 +26,7 @@ export default function OrderDetailScreen() {
     setBusy(true); setError('');
     try {
       const [orderResult, itemResult, historyResult, assignmentResult] = await Promise.all([
-        supabase.from('orders').select('id,status,payment_status,payment_method,subtotal,delivery_fee,discount,total,created_at,delivery_address_snapshot,vendors(name,phone,latitude,longitude)').eq('id', id).maybeSingle(),
+        supabase.from('orders').select('id,status,payment_status,payment_method,subtotal,delivery_fee,discount,total,created_at,delivery_address_snapshot,vendors(name,phone,location)').eq('id', id).maybeSingle(),
         supabase.from('order_items').select('id,product_name_snapshot,unit_snapshot,unit_price_snapshot,quantity,line_total').eq('order_id', id).order('created_at'),
         supabase.from('order_status_history').select('id,from_status,to_status,note,created_at').eq('order_id', id).order('created_at'),
         supabase.from('delivery_assignments').select('status,accepted_at,picked_up_at,delivered_at').eq('order_id', id).order('offered_at', { ascending: false }).limit(1).maybeSingle(),
@@ -72,7 +72,7 @@ export default function OrderDetailScreen() {
         riderLocation={riderLocation}
         assignmentStatus={assignment.status}
         deliveryAddress={address as any}
-        vendorLocation={order.vendors?.latitude && order.vendors?.longitude ? { latitude: order.vendors.latitude, longitude: order.vendors.longitude, name: order.vendors.name } : null}
+        vendorLocation={null}
       />
     )}
     
