@@ -1,7 +1,8 @@
 # Hardware Online Pasal - Implementation Progress Tracker
 
-**Last Updated**: 2026-11-29  
-**Status**: Phase 5 - Platform Hardening (Middleware rate-limit fix deployed)
+**Last Updated**: 2026-12-02
+
+**Status**: Phase 5 - Platform Hardening (production Supabase schema synchronized)
 
 ---
 
@@ -73,7 +74,7 @@
 #### Revenue & Analytics
 | Feature | Files | Status | Notes |
 |---------|-------|--------|-------|
-| Revenue Tracking | `src/actions/admin/orders.ts` | ✅ Complete | Commission calculations |
+| Revenue Tracking | `src/app/admin/payments/page.tsx`, `src/actions/admin/payments.ts` | ✅ Complete | Commission and payout workflows |
 | Payout Requests | `src/actions/admin/payments.ts` | ✅ Complete | Vendor payout workflow |
 
 ---
@@ -84,7 +85,7 @@
 |---------|-------|--------|-------|
 | Rider Dashboard | `src/app/rider/page.tsx` | ✅ Complete | Status toggle, earnings, assignments |
 | Rider Component | `src/components/rider/rider-dashboard.tsx` | ✅ Complete | Real-time order offers, navigation |
-| Delivery Workflow | `src/actions/admin/orders.ts` | ✅ Complete | Pickup → Deliver with proof |
+| Delivery Workflow | `src/app/api/mobile/orders/[id]/route.ts`, Supabase RPCs | ✅ Complete | Pickup → Deliver with proof |
 | COD Collection | `src/actions/admin/payments.ts` | ✅ Complete | Track cash on delivery |
 
 ---
@@ -201,20 +202,22 @@
 
 ### 🗄️ Database & Backend (Supabase)
 
-#### Core Schema (Migration: `20261008150000_hyperlocal_foundation.sql`)
+#### Core Production Schema (`src/types/database.ts`)
 | Table | Purpose | RLS | Status |
 |-------|---------|-----|--------|
 | `profiles` | User profiles with roles | ✅ | Complete |
-| `shops` | Vendor shop info | ✅ | Complete |
+| `vendors` | Vendor shop information and operating details | ✅ | Complete |
 | `categories` | Product hierarchy | ✅ | Complete |
 | `products` | Master catalog | ✅ | Complete |
 | `product_images` | Product media | ✅ | Complete |
+| `vendor_products` | Vendor-specific pricing, stock, and approval state | ✅ | Complete |
+| `addresses` | Customer delivery addresses and recipient details | ✅ | Complete |
 | `orders` | Customer orders | ✅ | Complete |
 | `order_items` | Order line items | ✅ | Complete |
 | `reviews` | Product ratings | ✅ | Complete |
 | `favorites` | User wishlist | ✅ | Complete |
 
-#### Extended Schema (Migration: `hardware_marketplace_extended_schema.sql`)
+#### Extended Production Schema
 | Table | Purpose | RLS | Status |
 |-------|---------|-----|--------|
 | `riders` | Delivery personnel | ✅ | Complete |
@@ -253,13 +256,23 @@
 | `auto_create_rider_incentive` | orders | Incentive calc | ✅ |
 | `audit_trigger` | Critical tables | Audit logging | ✅ |
 
-#### New Migrations (2026-11-22)
+#### Migrations (2026-11-22)
 | Migration | Purpose | Status |
 |-----------|---------|--------|
 | `20261122200000_loyalty_program.sql` | Points, tiers, rewards | ✅ |
 | `20261122210000_admin_roles.sql` | Role management | ✅ |
 | `20261122210001_admin_dashboard_security.sql` | Dashboard RLS | ✅ |
 | `20261122220000_monitoring_sentry.sql` | Error tracking tables | ✅ |
+
+#### Production Schema Sync (2026-12-02)
+| Migration | Purpose | Status |
+|-----------|---------|--------|
+| `20261202120000_app_feature_schema.sql` | Marketplace tables and application RPCs | ✅ Applied to production |
+| `20261202130000_monitoring_security_alignment.sql` | Monitoring security alignment | ✅ Applied to production |
+| `20261202140000_admin_dashboard_security_hardening.sql` | Admin dashboard access hardening | ✅ Applied to production |
+| `20261202150000_remove_legacy_customer_addresses.sql` | Remove the empty, unused legacy address table | ✅ Applied to production |
+
+Production uses `vendors` and `vendor_products` for vendor inventory and `addresses` for customer delivery addresses. The duplicate `customer_addresses` table was confirmed empty with no database dependents before removal. `src/types/database.ts` was regenerated from production, and local and remote migration histories match through `20261202150000`.
 
 #### Edge Functions
 | Function | Purpose | Status |
@@ -291,7 +304,7 @@
 | Performance Monitoring | Web Vitals, Custom metrics | `src/lib/monitoring/performance.ts` | ✅ |
 | Error Boundaries | React Error Boundaries | `src/components/monitoring/ErrorBoundary.tsx`, `mobile/src/monitoring/ErrorBoundary.tsx` | ✅ |
 | Real-time Indicators | Connection status UI | `src/components/admin/realtime-indicator.tsx` | ✅ |
-| Audit Logging | Database triggers + RPC | `hardware_marketplace_extended_schema.sql` | ✅ |
+| Audit Logging | Database triggers + RPC | `supabase/migrations/` | ✅ |
 
 ---
 
@@ -331,6 +344,13 @@
 
 **Impact**: Eliminates ~95% of auth API calls. Homepage, category pages, product pages now load without any Supabase Auth requests.
 
+### Production Schema and Repository Sync (2026-12-02)
+- Applied and verified four schema/security migrations on production; local and remote migration histories match.
+- Updated web and mobile Supabase code to the vendor-centric schema and regenerated `src/types/database.ts` from production.
+- Aligned mobile address APIs and seed scripts with `addresses`; removed `customer_addresses` after verifying it was empty and had no database dependents.
+- Added ignore rules for local logs and generated Playwright artifacts, and removed tracked generated output and stale code.
+- **Verification**: `npm run typecheck` and `git diff --check` pass. Mobile typecheck remains unavailable because `expo/tsconfig.base` is missing in the workspace.
+
 ---
 
 ## 📋 TODO / PLANNED
@@ -366,15 +386,15 @@
 | Metric | Count |
 |--------|-------|
 | **Total Source Files** | 200+ |
-| **Database Tables** | 18 |
-| **RPC Functions** | 15 |
+| **Database Tables** | 42 |
+| **RPC Functions** | 70 |
 | **Database Triggers** | 12 |
 | **Edge Functions** | 3 |
 | **API Routes** | 40+ |
 | **React Components** | 80+ |
 | **Mobile Screens** | 25+ |
 | **E2E Test Specs** | 5 suites, 50+ tests |
-| **Migrations** | 4 active + 17 archived |
+| **Migrations** | 8 active (production history synchronized) |
 | **TypeScript Interfaces** | 100+ |
 
 ---
@@ -393,12 +413,11 @@
 
 ## 🔗 Related Documentation
 
-- **Testing Guide**: `TESTING.md`
 - **Supabase Setup**: `supabase/README.md`
-- **Database Schema**: `hardware_hyperlocal_supabase_schema.sql`
-- **Extended Schema**: `hardware_marketplace_extended_schema.sql`
+- **Database Migrations**: `supabase/migrations/`
+- **Generated Database Types**: `src/types/database.ts`
 - **Project Plan**: `plan.md` (this directory)
 
 ---
 
-*Generated from codebase analysis on 2026-11-29*
+*Updated 2026-12-02 with the production Supabase schema synchronization.*

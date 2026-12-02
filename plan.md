@@ -67,12 +67,16 @@
 ### 3. **Technical Architecture**
 
 #### Backend (Supabase/PostgreSQL)
-- [x] **Database Schema**: 15+ tables with RLS policies
+- [x] **Database Schema**: Production schema and local migrations synchronized, with RLS policies and generated TypeScript types
+- [x] **Canonical Marketplace Model**: Vendor inventory uses `vendors` and `vendor_products`; customer delivery addresses use `addresses`
+- [x] **Schema Type Safety**: `src/types/database.ts` generated from the linked production schema
 - [x] **Authentication**: Supabase Auth (email/password, magic links, OAuth)
 - [x] **Real-time**: Order status, delivery tracking, notifications
 - [x] **Edge Functions**: Push notifications, payment processing, webhooks
 - [x] **Storage**: Product images, delivery proofs, documents
-- [x] **RPC Functions**: 15+ server-side business logic functions
+- [x] **RPC Functions**: 70 functions in the production-generated database types
+
+Production schema synchronization completed on 2026-12-02. The migrations in `supabase/migrations/` match the linked production migration history. The unused `customer_addresses` table was removed after confirming it had no rows or database dependents; `addresses` is the canonical address table.
 
 #### Web App (Next.js 15 + React 19)
 - [x] **App Router**: Server Components, Server Actions, Middleware
@@ -132,8 +136,8 @@
 │                           DATA LAYER (PostgreSQL)                            │
 ├─────────────────────────────────────────────────────────────────────────────┤
 │  ┌──────────────────────────────────────────────────────────────────────┐   │
-│  │  Tables (18) + Indexes (30+) + RLS Policies (50+)                   │   │
-│  │  RPC Functions (15) + Triggers (12) + Materialized Views (future)   │   │
+│  │  Tables (42) + Indexes + RLS Policies                               │   │
+│  │  RPC Functions (70) + Triggers + Materialized Views (future)         │   │
 │  └──────────────────────────────────────────────────────────────────────┘   │
 │  ┌──────────────────┐ ┌──────────────────┐ ┌────────────────────────────┐  │
 │  │  Supabase Storage│ │  pg_cron Jobs    │ │  Logical Replication       │  │
@@ -474,7 +478,8 @@ Content-Security-Policy:
 - [x] Real-time dashboard charts
 
 ### Phase 5: Platform Hardening (🚧 In Progress)
-- [ ] **Rate limiting fix** (middleware optimization) ✅
+- [x] **Rate limiting fix** (middleware optimization)
+- [x] **Production schema sync** (vendor-centric schema, canonical addresses, generated database types)
 - [ ] Comprehensive test coverage
 - [ ] Performance optimization
 - [ ] Security audit
