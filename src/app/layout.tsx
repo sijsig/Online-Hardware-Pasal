@@ -42,7 +42,7 @@ export default function RootLayout({
     <html lang="en">
       <head>
         <link rel="manifest" href="/manifest.json" />
-        <meta name="theme-color" content="#f97316" />
+        <meta name="theme-color" content="#21543b" />
         <link rel="apple-touch-icon" href="/icons/icon-192.png" />
       </head>
       <body>

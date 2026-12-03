@@ -83,10 +83,12 @@ The production schema baseline was synchronized on 2026-12-02. That migration hi
 - [x] **Authentication**: SSR auth with middleware protection
 - [x] **State Management**: React Context + Server Components
 - [x] **UI**: Tailwind CSS 4, Recharts, custom components
+- [x] **Responsive UX**: Shared storefront, checkout, account, vendor, rider, and admin layouts with keyboard focus states and mobile admin navigation
 - [x] **Performance**: Streaming, Suspense, optimized images
 
 #### Mobile App (Expo + React Native)
 - [x] **Expo Router**: File-based routing with tabs
+- [x] **Customer UX**: Shared touch-friendly controls, clearer home discovery, and a More screen that keeps secondary tools reachable
 - [x] **Native Features**: Camera (delivery proof), Maps/Navigation, Push Notifications
 - [x] **Offline Support**: AsyncStorage queue, background sync
 - [x] **Platform Specific**: iOS/Android optimized builds
@@ -486,6 +488,7 @@ These items remain planned until their business rules and external integrations 
 - [x] **Multi-vendor checkout** (web and mobile; one atomic database call creates one order per shop)
 - [x] **Vendor retention analytics** (mature monthly cohorts and 30-day repeat rate)
 - [x] **Advanced product search** (full-text ranking, category, price, stock, and location filters)
+- [x] **Frontend UX redesign** (responsive web layouts, admin mobile navigation, and consistent mobile design system)
 - [ ] E2E execution against an isolated Supabase project
 - [ ] Comprehensive test coverage beyond the configured E2E suites
 - [ ] Performance optimization

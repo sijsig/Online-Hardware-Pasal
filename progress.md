@@ -1,6 +1,6 @@
 # Hardware Online Pasal - Implementation Progress Tracker
 
-**Last Updated**: 2026-12-02
+**Last Updated**: 2026-12-03
 
 **Status**: Phase 5 - Platform Hardening (production Supabase schema synchronized)
 
@@ -148,14 +148,14 @@
 #### Core Navigation
 | Feature | Files | Status | Notes |
 |---------|-------|--------|-------|
-| Tab Navigation | `mobile/app/(tabs)/_layout.tsx` | ✅ Complete | Home, Search, Cart, Orders, Account |
+| Tab Navigation | `mobile/app/(tabs)/_layout.tsx` | ✅ Complete | Home, Search, Cart badge, Orders, More; secondary tools remain reachable |
 | Auth Flow | `mobile/app/login.tsx` | ✅ Complete | Email/password, magic link |
 | App Layout | `mobile/app/_layout.tsx` | ✅ Complete | Providers, error boundary |
 
 #### Customer Features
 | Feature | Files | Status | Notes |
 |---------|-------|--------|-------|
-| Home Screen | `mobile/app/(tabs)/index.tsx` | ✅ Complete | Categories, nearby shops, deals |
+| Home Screen | `mobile/app/(tabs)/index.tsx` | ✅ Complete | Marketplace intro, category discovery, and clear loading/error states |
 | Search | `mobile/app/(tabs)/search.tsx` | ✅ Complete | Products, shops, filters |
 | Product Detail | `mobile/app/product/[id].tsx` | ✅ Complete | Images, specs, reviews, add to cart |
 | Cart | `mobile/app/(tabs)/cart.tsx` | ✅ Complete | Quantity, checkout |
@@ -365,6 +365,14 @@ Production uses `vendors` and `vendor_products` for vendor inventory and `addres
 - **Verification**: Web and mobile TypeScript checks pass; the production web build passes; `git diff --check` passes. `npm run lint` exits successfully with 409 warnings and no errors. Root `npm audit` reports zero vulnerabilities; mobile `npm audit` reports six advisories whose automatic fix proposes breaking Expo dependency changes.
 - E2E execution remains gated: all E2E project variables and the explicit database-mutation opt-in are absent. The guard fails before test discovery and never falls back to `.env.local` production credentials.
 
+### Frontend UX Redesign (2026-12-03)
+
+- Applied a consistent responsive visual system to web storefront, product/category pages, cart, checkout, account, vendor, rider, and admin workspaces.
+- Added current-page highlighting and a usable compact navigation menu for the admin panel on small screens; scoped admin dark mode so it does not recolor customer pages.
+- Updated the mobile color and component system, redesigned marketplace home and More screens, and reduced primary tabs to Home, Search, Cart, Orders, and More while keeping saved products, chat, and loyalty reachable.
+- Added category-load retry and distinct loading, failure, and empty states on mobile home.
+- **Verification**: Web and mobile typechecks pass; the web production build passes; targeted ESLint passes; `git diff --check` passes. The production build reports existing lint warnings elsewhere in the repository.
+
 ---
 
 ## 📋 TODO / PLANNED
@@ -434,4 +442,4 @@ Production uses `vendors` and `vendor_products` for vendor inventory and `addres
 
 ---
 
-*Updated 2026-12-02 with the production Supabase schema synchronization.*
+*Updated 2026-12-03 with the frontend UX redesign and roadmap progress.*

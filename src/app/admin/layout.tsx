@@ -4,7 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 import { SignOutButton } from "@/components/customer/sign-out-button";
 import { CommandPalette } from "@/components/admin/command-palette";
 import { RealtimeIndicator, RealtimeNotifications } from "@/components/admin/realtime-indicator";
-import { ADMIN_NAVIGATION } from "@/types/admin";
+import { AdminNavigation } from "@/components/admin/admin-navigation";
 import { Toaster } from "react-hot-toast";
 import { ThemeProvider } from "@/components/admin/theme-provider";
 import { ThemeToggleCompact } from "@/components/admin/theme-toggle";
@@ -65,32 +65,16 @@ export default async function AdminLayout({
               <span className="font-semibold text-gray-700 dark:text-gray-200">hardware<span className="text-orange-600">pasal</span></span>
             </Link>
           </div>
-          <nav className="p-4 space-y-1" aria-label="Admin navigation">
-            {ADMIN_NAVIGATION.map((item) => (
-              <Link
-                key={item.href}
-                href={item.href}
-                className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-800 hover:text-gray-900 dark:hover:text-white transition-colors"
-              >
-                <span aria-hidden="true" className="text-lg">{item.icon}</span>
-                {item.label}
-              </Link>
-            ))}
-          </nav>
+          <AdminNavigation />
           <div className="absolute bottom-0 left-0 right-0 p-4 border-t border-gray-200 dark:border-gray-700">
             <SignOutButton />
           </div>
         </aside>
 
-        {/* Mobile sidebar toggle */}
-        <button
-          className="lg:hidden fixed top-4 left-4 z-50 rounded-lg bg-white dark:bg-gray-800 p-2 shadow-md border border-gray-200 dark:border-gray-700"
-          aria-label="Open menu"
-        >
-          <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" />
-          </svg>
-        </button>
+        <details className="admin-mobile-menu">
+          <summary aria-label="Open admin navigation">Menu</summary>
+          <AdminNavigation mobile />
+        </details>
 
         {/* Main content */}
         <main className="admin-main lg:ml-64 min-h-screen">
