@@ -76,8 +76,9 @@ export function SettingInput({ setting, onChange }: SettingInputProps) {
           <p className="font-medium text-gray-900 dark:text-white">{formatKey(setting.key)}</p>
           <p className="text-sm text-gray-500 dark:text-gray-400">{setting.description || ""}</p>
         </div>
-        <label className="relative inline-flex items-center cursor-pointer">
+        <label htmlFor={`setting-toggle-${setting.key}`} className="relative inline-flex items-center cursor-pointer">
           <input
+            id={`setting-toggle-${setting.key}`}
             type="checkbox"
             checked={setting.value}
             onChange={(e) => {
@@ -86,6 +87,7 @@ export function SettingInput({ setting, onChange }: SettingInputProps) {
             }}
             className="sr-only peer"
           />
+          <span className="sr-only">{formatKey(setting.key)}</span>
           <div className="w-11 h-6 bg-gray-200 dark:bg-gray-700 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-orange-300 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-orange-600"></div>
         </label>
       </div>
@@ -171,14 +173,16 @@ export function FeatureFlagToggle({ flag, onChange }: FeatureFlagToggleProps) {
         <p className="text-sm text-gray-500 dark:text-gray-400 mt-0.5">{localFlag.description || "No description"}</p>
       </div>
       <div className="flex items-center gap-4">
-        <label className="relative inline-flex items-center cursor-pointer">
+        <label htmlFor={`feature-flag-${localFlag.key}`} className="relative inline-flex items-center cursor-pointer">
           <input
+            id={`feature-flag-${localFlag.key}`}
             type="checkbox"
             checked={localFlag.enabled}
             onChange={(e) => handleToggle(e.target.checked)}
             className="sr-only peer"
             disabled={isSaving}
           />
+          <span className="sr-only">Enable {formatKey(localFlag.key)}</span>
           <div className="w-11 h-6 bg-gray-200 dark:bg-gray-700 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-orange-300 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-orange-600 peer-disabled:opacity-50"></div>
         </label>
         <button
@@ -195,8 +199,9 @@ export function FeatureFlagToggle({ flag, onChange }: FeatureFlagToggleProps) {
       {showAdvanced && (
         <div className="mt-4 ml-16 flex flex-wrap gap-4 text-sm">
           <div className="flex items-center gap-2">
-            <label className="text-gray-500 dark:text-gray-400">Rollout %</label>
+            <label htmlFor={`rollout-${localFlag.key}`} className="text-gray-500 dark:text-gray-400">Rollout %</label>
             <input
+              id={`rollout-${localFlag.key}`}
               type="number"
               value={localFlag.rollout_percentage}
               onChange={(e) => handleRolloutChange(Number(e.target.value))}
@@ -206,8 +211,9 @@ export function FeatureFlagToggle({ flag, onChange }: FeatureFlagToggleProps) {
             />
           </div>
           <div className="flex items-center gap-2">
-            <label className="text-gray-500 dark:text-gray-400">Target Roles</label>
+            <label htmlFor={`target-roles-${localFlag.key}`} className="text-gray-500 dark:text-gray-400">Target Roles</label>
             <select
+              id={`target-roles-${localFlag.key}`}
               multiple
               value={localFlag.target_roles}
               onChange={(e) => handleTargetRolesChange(Array.from(e.target.selectedOptions).map(o => o.value))}

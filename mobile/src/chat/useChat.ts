@@ -51,7 +51,7 @@ export function useConversations() {
       const { data, error } = await supabase
         .from('conversations')
         .select('*')
-        .order('last_message_at', { ascending: false, nullsLast: true });
+        .order('last_message_at', { ascending: false, nullsFirst: false });
 
       if (error) throw error;
       setConversations(data as Conversation[]);
@@ -167,10 +167,12 @@ export async function getOrCreateConversation(
   orderId: string,
   initiatorRole: 'customer' | 'vendor' | 'rider'
 ): Promise<string> {
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) throw new Error('Sign in to open this conversation.');
   const { data, error } = await supabase.rpc('get_or_create_conversation', {
     p_order_id: orderId,
     p_initiator_role: initiatorRole,
-    p_initiator_id: (await supabase.auth.getUser()).data.user?.id,
+    p_initiator_id: user.id,
   });
 
   if (error) throw error;

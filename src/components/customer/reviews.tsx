@@ -199,13 +199,15 @@ export function Reviews({ productId, productName }: ReviewsProps) {
               {productName && <p className="text-sm text-gray-500 mb-6">For {productName}</p>}
 
               <div className="mb-6">
-                <label className="block text-sm font-medium text-gray-700 mb-3">Your Rating</label>
-                <div className="flex justify-center gap-2">
+                <p id="review-rating-label" className="block text-sm font-medium text-gray-700 mb-3">Your Rating</p>
+                <div className="flex justify-center gap-2" role="group" aria-labelledby="review-rating-label">
                   {[1, 2, 3, 4, 5].map((star) => (
                     <button
                       key={star}
                       type="button"
                       onClick={() => setWriteRating(star)}
+                      aria-label={`${star} star${star === 1 ? "" : "s"}`}
+                      aria-pressed={writeRating === star}
                       className="p-2"
                     >
                       <span
@@ -222,8 +224,9 @@ export function Reviews({ productId, productName }: ReviewsProps) {
               </div>
 
               <div className="mb-6">
-                <label className="block text-sm font-medium text-gray-700 mb-2">Your Comment (optional)</label>
+                <label htmlFor="review-comment" className="block text-sm font-medium text-gray-700 mb-2">Your Comment (optional)</label>
                 <textarea
+                  id="review-comment"
                   value={writeComment}
                   onChange={(e) => setWriteComment(e.target.value)}
                   placeholder="Share your experience..."

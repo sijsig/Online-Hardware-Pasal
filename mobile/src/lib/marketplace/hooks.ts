@@ -24,16 +24,11 @@ import {
   subscribeToVendorOrders,
   subscribeToRiderAssignments,
   subscribeToVendorNotifications,
-  // Types
-  NearestVendor,
-  NearbyProduct,
-  AdminDashboardMetrics,
-  DeliveryAssignment,
-  VendorNotification,
   MarketplaceError,
   canTransition,
   ORDER_STATUS_FLOW,
 } from './client';
+import type { NearestVendor, NearbyProduct, AdminDashboardMetrics, DeliveryAssignment, VendorNotification } from './types';
 
 // ===== GENERIC ASYNC HOOK =====
 
@@ -370,8 +365,8 @@ export function useNearbyProducts(
 export function useVendorOrdersRealtime(vendorId: string | null, onNewOrder: (order: { id: string; vendor_id: string }) => void) {
   useEffect(() => {
     if (!vendorId) return;
-    const subscription = subscribeToVendorOrders(vendorId, onNewOrder);
-    return () => subscription.unsubscribe();
+    const subscription = subscribeToVendorOrders(vendorId, (payload) => onNewOrder(payload.new));
+    return () => { void subscription.unsubscribe(); };
   }, [vendorId, onNewOrder]);
 }
 
@@ -379,8 +374,8 @@ export function useVendorOrdersRealtime(vendorId: string | null, onNewOrder: (or
 export function useRiderAssignmentsRealtime(riderId: string | null, onUpdate: (assignment: DeliveryAssignment) => void) {
   useEffect(() => {
     if (!riderId) return;
-    const subscription = subscribeToRiderAssignments(riderId, onUpdate);
-    return () => subscription.unsubscribe();
+    const subscription = subscribeToRiderAssignments(riderId, (payload) => onUpdate(payload.new));
+    return () => { void subscription.unsubscribe(); };
   }, [riderId, onUpdate]);
 }
 
@@ -388,8 +383,8 @@ export function useRiderAssignmentsRealtime(riderId: string | null, onUpdate: (a
 export function useVendorNotificationsRealtime(vendorId: string | null, onNotification: (notification: VendorNotification) => void) {
   useEffect(() => {
     if (!vendorId) return;
-    const subscription = subscribeToVendorNotifications(vendorId, onNotification);
-    return () => subscription.unsubscribe();
+    const subscription = subscribeToVendorNotifications(vendorId, (payload) => onNotification(payload.new));
+    return () => { void subscription.unsubscribe(); };
   }, [vendorId, onNotification]);
 }
 

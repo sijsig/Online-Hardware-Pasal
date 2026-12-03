@@ -282,7 +282,7 @@ function ConversationItem({ conversation, onPress }: { conversation: Conversatio
       <View style={styles.avatar}>
         <Text style={styles.avatarText}>{isCustomer ? '👤' : '🏪'}</Text>
       </View>
-      <View style={styles.conversationContent} flex={1}>
+      <View style={styles.conversationContent}>
         <View style={styles.conversationHeader}>
           <Text style={styles.conversationName}>
             {isCustomer ? conversation.customer_name : conversation.shop_name}

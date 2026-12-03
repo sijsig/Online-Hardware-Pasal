@@ -69,14 +69,14 @@
 #### Backend (Supabase/PostgreSQL)
 - [x] **Database Schema**: Production schema and local migrations synchronized, with RLS policies and generated TypeScript types
 - [x] **Canonical Marketplace Model**: Vendor inventory uses `vendors` and `vendor_products`; customer delivery addresses use `addresses`
-- [x] **Schema Type Safety**: `src/types/database.ts` generated from the linked production schema
+- [x] **Schema Type Safety**: Production-generated `src/types/database.ts`, extended with types for branch-only migration functions
 - [x] **Authentication**: Supabase Auth (email/password, magic links, OAuth)
 - [x] **Real-time**: Order status, delivery tracking, notifications
 - [x] **Edge Functions**: Push notifications, payment processing, webhooks
 - [x] **Storage**: Product images, delivery proofs, documents
 - [x] **RPC Functions**: 70 functions in the production-generated database types
 
-Production schema synchronization completed on 2026-12-02. The migrations in `supabase/migrations/` match the linked production migration history. The unused `customer_addresses` table was removed after confirming it had no rows or database dependents; `addresses` is the canonical address table.
+The production schema baseline was synchronized on 2026-12-02. That migration history matched production at that time. The new multi-vendor checkout and retention migration is branch-only and has not been deployed; production and branch migration histories will differ until its separately approved deployment. The unused `customer_addresses` table was removed after confirming it had no rows or database dependents; `addresses` is the canonical address table.
 
 #### Web App (Next.js 15 + React 19)
 - [x] **App Router**: Server Components, Server Actions, Middleware
@@ -92,10 +92,12 @@ Production schema synchronization completed on 2026-12-02. The migrations in `su
 - [x] **Platform Specific**: iOS/Android optimized builds
 
 #### DevOps & Quality
-- [x] **Testing**: Playwright E2E (vendor, admin, rider, customer, cross-role)
+- [ ] **Testing**: Playwright E2E suites are configured for vendor, admin, rider, customer, and cross-role flows; execution requires a dedicated isolated Supabase project
 - [x] **CI/CD**: GitHub Actions workflow
 - [x] **Monitoring**: Sentry (error tracking, performance)
 - [x] **Type Safety**: TypeScript strict mode across all packages
+
+Checklist status records source implementation. Production readiness, external service setup, and release verification are tracked separately below.
 
 ---
 
@@ -439,14 +441,15 @@ Content-Security-Policy:
 
 ## 📝 Future Enhancements
 
-1. **Multi-vendor Cart**: Single checkout across shops
-2. **Subscription Model**: Vendor membership tiers
-3. **AI Recommendations**: Personalized product suggestions
-4. **Vendor Analytics**: Advanced BI dashboard
-5. **Franchise Support**: Multi-location shop management
-6. **B2B Ordering**: Bulk orders for contractors
-7. **Warranty/Returns**: Product warranty tracking
-8. **Marketplace Ads**: Sponsored product listings
+- **Automated payouts**: Requires a payout provider, settlement rules, and operational approval policy.
+- **B2B ordering**: Requires decisions on contractor accounts, credit terms, bulk pricing, and invoicing.
+- **Warranty and returns**: Requires vendor responsibility, eligibility, and return-window policies.
+- **Marketplace ads and subscriptions**: Requires commercial rules and billing integration.
+- **AI recommendations**: Requires an agreed data policy, recommendation goals, and evaluation method.
+- **Multi-region and franchise support**: Requires region-specific delivery, tax, and shop ownership rules.
+- **Nepali language and INR support**: Requires localization and market-specific pricing decisions.
+
+These items remain planned until their business rules and external integrations are defined.
 
 ---
 
@@ -480,17 +483,21 @@ Content-Security-Policy:
 ### Phase 5: Platform Hardening (🚧 In Progress)
 - [x] **Rate limiting fix** (middleware optimization)
 - [x] **Production schema sync** (vendor-centric schema, canonical addresses, generated database types)
-- [ ] Comprehensive test coverage
+- [x] **Multi-vendor checkout** (web and mobile; one atomic database call creates one order per shop)
+- [x] **Vendor retention analytics** (mature monthly cohorts and 30-day repeat rate)
+- [x] **Advanced product search** (full-text ranking, category, price, stock, and location filters)
+- [ ] E2E execution against an isolated Supabase project
+- [ ] Comprehensive test coverage beyond the configured E2E suites
 - [ ] Performance optimization
-- [ ] Security audit
-- [ ] Documentation
+- [ ] Security review beyond dependency scanning
+- [x] Roadmap and progress documentation
 
 ### Phase 6: Production Ready (📋 Planned)
 - [ ] Load testing
 - [ ] Disaster recovery plan
 - [ ] Multi-region deployment
-- [ ] Advanced analytics
-- [ ] Vendor/rider mobile apps (native)
+- [ ] Advanced analytics beyond current vendor retention reporting
+- [ ] Vendor/rider mobile app store releases (source implementation exists; store release and operational setup remain)
 
 ---
 

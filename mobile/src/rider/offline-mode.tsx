@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { NetInfo, NetInfoState } from '@react-native-community/netinfo';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import NetInfo, { type NetInfoState } from '@react-native-community/netinfo';
 import { Alert } from 'react-native';
 import { supabase } from '@/src/lib/supabase';
 import { useAuth } from '@/src/auth/auth-provider';
@@ -28,8 +29,6 @@ export function OfflineProvider({ children }: { children: ReactNode }) {
   const { session } = useAuth();
   const [isOnline, setIsOnline] = useState(true);
   const [queuedActions, setQueuedActions] = useState<QueuedAction[]>([]);
-  const [loading, setLoading] = useState(true);
-
   // Load queued actions from AsyncStorage on mount
   useEffect(() => {
     loadQueue();
@@ -49,22 +48,19 @@ export function OfflineProvider({ children }: { children: ReactNode }) {
 
   const loadQueue = async () => {
     try {
-      const { getItem } = await import('@react-native-async-storage/async-storage');
-      const stored = await getItem(QUEUE_STORAGE_KEY);
+      const stored = await AsyncStorage.getItem(QUEUE_STORAGE_KEY);
       if (stored) {
-        setQueuedActions(JSON.parse(stored));
+        const parsed: unknown = JSON.parse(stored);
+        if (Array.isArray(parsed)) setQueuedActions(parsed.filter(isQueuedAction));
       }
     } catch (e) {
       console.warn('Failed to load offline queue:', e);
-    } finally {
-      setLoading(false);
     }
   };
 
   const saveQueue = async (queue: QueuedAction[]) => {
     try {
-      const { setItem } = await import('@react-native-async-storage/async-storage');
-      await setItem(QUEUE_STORAGE_KEY, JSON.stringify(queue));
+      await AsyncStorage.setItem(QUEUE_STORAGE_KEY, JSON.stringify(queue));
     } catch (e) {
       console.warn('Failed to save offline queue:', e);
     }
@@ -98,21 +94,21 @@ export function OfflineProvider({ children }: { children: ReactNode }) {
         switch (action.type) {
           case 'accept_assignment':
             const { error: acceptError } = await supabase.rpc('rider_accept_assignment', {
-              p_assignment_id: action.payload.assignmentId,
+              p_assignment_id: requireString(action.payload, 'assignmentId'),
             });
             success = !acceptError;
             break;
             
           case 'decline_assignment':
             const { error: declineError } = await supabase.rpc('rider_decline_assignment', {
-              p_assignment_id: action.payload.assignmentId,
+              p_assignment_id: requireString(action.payload, 'assignmentId'),
             });
             success = !declineError;
             break;
             
           case 'pickup':
             const { error: pickupError } = await supabase.rpc('rider_update_delivery', {
-              p_assignment_id: action.payload.assignmentId,
+              p_assignment_id: requireString(action.payload, 'assignmentId'),
               p_action: 'pickup',
               p_cash_collected: false,
             });
@@ -121,18 +117,18 @@ export function OfflineProvider({ children }: { children: ReactNode }) {
             
           case 'deliver':
             const { error: deliverError } = await supabase.rpc('rider_update_delivery', {
-              p_assignment_id: action.payload.assignmentId,
+              p_assignment_id: requireString(action.payload, 'assignmentId'),
               p_action: 'deliver',
-              p_cash_collected: action.payload.cashCollected ?? true,
+              p_cash_collected: typeof action.payload.cashCollected === 'boolean' ? action.payload.cashCollected : true,
             });
             success = !deliverError;
             break;
             
           case 'update_location':
             const { error: locationError } = await supabase.rpc('rider_update_location', {
-              p_latitude: action.payload.latitude,
-              p_longitude: action.payload.longitude,
-              p_accuracy_meters: action.payload.accuracy,
+              p_latitude: requireNumber(action.payload, 'latitude'),
+              p_longitude: requireNumber(action.payload, 'longitude'),
+              p_accuracy_meters: optionalNumber(action.payload, 'accuracy'),
             });
             success = !locationError;
             break;
@@ -178,6 +174,33 @@ export function OfflineProvider({ children }: { children: ReactNode }) {
   );
 
   return <OfflineContext.Provider value={value}>{children}</OfflineContext.Provider>;
+}
+
+function isQueuedAction(value: unknown): value is QueuedAction {
+  if (typeof value !== 'object' || value === null) return false;
+  const action = value as Partial<QueuedAction>;
+  return typeof action.id === 'string'
+    && ['accept_assignment', 'decline_assignment', 'pickup', 'deliver', 'update_location'].includes(String(action.type))
+    && typeof action.payload === 'object' && action.payload !== null && !Array.isArray(action.payload)
+    && typeof action.timestamp === 'string'
+    && typeof action.retries === 'number' && Number.isInteger(action.retries) && action.retries >= 0;
+}
+
+function requireString(payload: Record<string, unknown>, key: string): string {
+  const value = payload[key];
+  if (typeof value !== 'string' || !value) throw new Error(`Queued action is missing ${key}.`);
+  return value;
+}
+
+function requireNumber(payload: Record<string, unknown>, key: string): number {
+  const value = payload[key];
+  if (typeof value !== 'number' || !Number.isFinite(value)) throw new Error(`Queued action is missing ${key}.`);
+  return value;
+}
+
+function optionalNumber(payload: Record<string, unknown>, key: string): number | undefined {
+  const value = payload[key];
+  return typeof value === 'number' && Number.isFinite(value) ? value : undefined;
 }
 
 export function useOfflineMode() {

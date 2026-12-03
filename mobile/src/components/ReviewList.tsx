@@ -1,5 +1,6 @@
 import { useEffect, useState, useCallback } from 'react';
 import { Text, View, FlatList, TouchableOpacity, Modal, KeyboardAvoidingView, Platform, TextInput, ScrollView } from 'react-native';
+import { router } from 'expo-router';
 import { AppButton, Card, Field, Notice, PageHeader, Screen, SectionTitle } from '@/src/components/ui';
 import { useAuth } from '@/src/auth/auth-provider';
 import { getProductReviews, getProductReviewSummary, canReviewProduct, createReview, type Review, type ReviewSummary, type CanReviewResult } from '@/src/reviews/useReviews';
@@ -195,7 +196,7 @@ export function ReviewList({ productId, productName }: ReviewListProps) {
             </Card>
           )}
           ListFooterComponent={hasMore && !loadingMore ? (
-            <TouchableOpacity onPress={loadData} style={{ padding: spacing.md, alignItems: 'center' }}>
+            <TouchableOpacity onPress={() => { void loadData(); }} style={{ padding: spacing.md, alignItems: 'center' }}>
               <Text style={{ color: colors.green, fontWeight: '700' }}>Load more</Text>
             </TouchableOpacity>
           ) : loadingMore ? (

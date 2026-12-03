@@ -151,7 +151,7 @@ export default function DeliveryProofScreen({ assignmentId, orderId, proofType =
             p_assignment_id: assignmentId,
             p_cash_collected: true,
             p_photos: photos,
-            p_signature: signature,
+            p_signature: signature ?? undefined,
             p_notes: notes,
           });
           if (error) throw error;

@@ -4,7 +4,7 @@
  * Works in React Native / Expo
  */
 
-import { supabase } from '@/lib/supabase';
+import { supabase } from '@/src/lib/supabase';
 import type {
   // Inputs
   FindNearestVendorInput,
@@ -190,7 +190,7 @@ export async function adminProcessRiderPayout(input: AdminProcessRiderPayoutInpu
 export async function getAdminDashboardMetrics(): Promise<AdminDashboardMetrics> {
   const { data, error } = await supabase.rpc('admin_dashboard_metrics');
   if (error) handleRpcError(error, 'admin_dashboard_metrics');
-  return data as AdminDashboardMetrics;
+  return data as unknown as AdminDashboardMetrics;
 }
 
 // ===== CUSTOMER/SEARCH RPCs =====
@@ -224,12 +224,12 @@ export function subscribeToRiderAssignments(
   riderId: string,
   callback: (payload: { new: DeliveryAssignment }) => void
 ) {
-  return supabase
-    .channel(`rider_assignments:${riderId}`)
+  const channel = supabase.channel(`rider_assignments:${riderId}`);
+  return channel
     .on(
-      'postgres_changes',
-      { event: '*', schema: 'public', table: 'delivery_assignments', filter: `rider_id=eq.${riderId}` },
-      callback
+      'postgres_changes' as never,
+      { event: '*', schema: 'public', table: 'delivery_assignments', filter: `rider_id=eq.${riderId}` } as never,
+      callback as never
     )
     .subscribe();
 }

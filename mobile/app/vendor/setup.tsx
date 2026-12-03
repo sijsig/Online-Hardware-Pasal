@@ -1,5 +1,6 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { router, useFocusEffect } from 'expo-router';
+import { Pressable, Text, View } from 'react-native';
 import { AppButton, Card, Field, Notice, PageHeader, Screen, SectionTitle } from '@/src/components/ui';
 import { useAuth } from '@/src/auth/auth-provider';
 import { getCategories, getFriendlyError, type Category } from '@/src/marketplace';
@@ -30,6 +31,16 @@ type ShopData = {
   vat_number: string;
 };
 
+function normalizeOpeningHours(value: unknown): ShopData['opening_hours'] {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return {};
+  return Object.fromEntries(Object.entries(value).flatMap(([day, entry]) => {
+    if (typeof entry !== 'object' || entry === null || Array.isArray(entry)) return [];
+    const hours = entry as Record<string, unknown>;
+    if (typeof hours.open !== 'string' || typeof hours.close !== 'string' || typeof hours.closed !== 'boolean') return [];
+    return [[day, { open: hours.open, close: hours.close, closed: hours.closed }]];
+  }));
+}
+
 const stepConfig: { key: SetupStep; title: string; subtitle: string; icon: string }[] = [
   { key: 'details', title: 'Shop Details', subtitle: 'Basic information about your shop', icon: '🏪' },
   { key: 'delivery', title: 'Delivery Settings', subtitle: 'Configure delivery area and fees', icon: '🚚' },
@@ -58,13 +69,13 @@ export default function VendorSetupWizard() {
 
   useEffect(() => { getCategories().then(setCategories).catch(console.error); }, []);
 
-  useFocusEffect(useEffect(() => {
+  useFocusEffect(useCallback(() => {
     if (!session) { router.push('/login'); return; }
     if (!profile || profile.role === 'customer') { router.push('/vendor-apply'); return; }
     
     // Load existing shop data
-    loadShopData();
-  }, []), [session, profile]);
+    void loadShopData();
+  }, [session, profile]));
 
   async function loadShopData() {
     if (!session?.user.id) return;
@@ -98,7 +109,7 @@ export default function VendorSetupWizard() {
           base_delivery_fee: shop.base_delivery_fee || 100,
           estimated_delivery_minutes: shop.estimated_delivery_minutes || 60,
           categories: (vendorCategories || []).map(item => item.category_id),
-          opening_hours: shop.opening_hours || {},
+          opening_hours: normalizeOpeningHours(shop.opening_hours),
           account_name: payoutAccount?.account_name || '',
           bank_account: payoutAccount?.account_number || '',
           bank_name: payoutAccount?.bank_name || '',

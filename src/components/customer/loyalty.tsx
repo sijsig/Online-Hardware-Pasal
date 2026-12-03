@@ -386,8 +386,9 @@ export function Loyalty({ onClose }: LoyaltyProps) {
 
               <form onSubmit={handleApplyReferral} className="space-y-4">
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-2">Referral Code</label>
+                  <label htmlFor="loyalty-referral-code" className="block text-sm font-medium text-gray-700 mb-2">Referral Code</label>
                   <input
+                    id="loyalty-referral-code"
                     type="text"
                     value={referralCode}
                     onChange={(e) => setReferralCode(e.target.value.toUpperCase())}

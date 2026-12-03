@@ -22,10 +22,11 @@ const npr = new Intl.NumberFormat("en-NP", { style: "currency", currency: "NPR",
 
 export function CheckoutForm({ initialAddresses }: { initialAddresses: Address[] }) {
   const router = useRouter();
-  const { items, ready, vendorId, vendorName, subtotal, clearCart, updateItemDetails } = useCart();
+  const { items, vendors, ready, subtotal, clearCart, updateItemDetails } = useCart();
+  const vendorIdKey = [...new Set(items.map((item) => item.vendorId))].sort().join(":");
   const [addresses, setAddresses] = useState(initialAddresses);
   const [selectedAddressId, setSelectedAddressId] = useState(initialAddresses.find((item) => item.is_default)?.id ?? initialAddresses[0]?.id ?? "");
-  const [deliveryFee, setDeliveryFee] = useState<number | null>(null);
+  const [deliveryFees, setDeliveryFees] = useState<Record<string, number> | null>(null);
   const [showAddressForm, setShowAddressForm] = useState(initialAddresses.length === 0);
   const [savingAddress, setSavingAddress] = useState(false);
   const [placingOrder, setPlacingOrder] = useState(false);
@@ -34,18 +35,27 @@ export function CheckoutForm({ initialAddresses }: { initialAddresses: Address[]
   const [addressDraft, setAddressDraft] = useState({ label: "Home", recipientName: "", phone: "", addressLine: "", city: "", district: "", province: "" });
 
   useEffect(() => {
-    if (!vendorId) return;
+    const vendorIds = vendorIdKey ? vendorIdKey.split(":") : [];
+    if (vendorIds.length === 0) {
+      setDeliveryFees(null);
+      return;
+    }
     let active = true;
-    void createClient().from("vendors").select("base_delivery_fee").eq("id", vendorId).maybeSingle().then(({ data, error }) => {
+    setDeliveryFees(null);
+    void createClient().from("vendors").select("id,status,base_delivery_fee").in("id", vendorIds).then(({ data, error }) => {
       if (!active) return;
-      if (error || !data) {
-        setMessage("The selected shop is unavailable. Please return to your cart and choose another shop.");
+      if (error || !data || data.length !== vendorIds.length || data.some((vendor) => vendor.status !== "active")) {
+        setMessage("A shop in your cart is unavailable. Please return to your cart and update it.");
         return;
       }
-      setDeliveryFee(Number(data.base_delivery_fee));
+      setDeliveryFees(Object.fromEntries(data.map((vendor) => [vendor.id, Number(vendor.base_delivery_fee)])));
     });
     return () => { active = false; };
-  }, [vendorId]);
+  }, [vendorIdKey]);
+
+  const totalDeliveryFees = deliveryFees
+    ? vendors.reduce((sum, vendor) => sum + (deliveryFees[vendor.vendorId] ?? 0), 0)
+    : null;
 
   function useCurrentLocation() {
     if (!navigator.geolocation) {
@@ -107,18 +117,19 @@ export function CheckoutForm({ initialAddresses }: { initialAddresses: Address[]
   }
 
   async function submitOrder() {
-    if (!vendorId || !selectedAddressId || items.length === 0) return;
+    const vendorIds = [...new Set(items.map((item) => item.vendorId))];
+    if (vendorIds.length === 0 || !selectedAddressId || items.length === 0 || !deliveryFees) return;
     setPlacingOrder(true);
     setMessage("");
     try {
       const supabase = createClient();
       const itemIds = items.map((item) => item.vendorProductId);
       const [{ data: inventory, error: inventoryError }, { data: vendor, error: vendorError }] = await Promise.all([
-        supabase.from("vendor_products").select("id, price, stock_quantity, reserved_quantity, is_active").in("id", itemIds).eq("vendor_id", vendorId),
-        supabase.from("vendors").select("status, base_delivery_fee").eq("id", vendorId).maybeSingle(),
+        supabase.from("vendor_products").select("id,vendor_id,price,stock_quantity,reserved_quantity,is_active").in("id", itemIds).in("vendor_id", vendorIds),
+        supabase.from("vendors").select("id,status,base_delivery_fee").in("id", vendorIds),
       ]);
-      if (inventoryError || vendorError || !vendor || vendor.status !== "active") {
-        throw new Error("The selected shop is unavailable. Please return to your cart.");
+      if (inventoryError || vendorError || !vendor || vendor.length !== vendorIds.length || vendor.some((shop) => shop.status !== "active")) {
+        throw new Error("A shop in your cart is unavailable. Please return to your cart.");
       }
       const inventoryById = new Map((inventory ?? []).map((row) => [row.id, row]));
       if (inventoryById.size !== items.length) throw new Error("An item in your cart is no longer available. Please refresh your cart.");
@@ -128,36 +139,35 @@ export function CheckoutForm({ initialAddresses }: { initialAddresses: Address[]
         const row = inventoryById.get(item.vendorProductId);
         const price = Number(row?.price);
         const stock = Number(row?.stock_quantity) - Number(row?.reserved_quantity);
-        if (!row?.is_active || stock < item.quantity) throw new Error(`${item.productName} no longer has enough stock. Please update your cart.`);
+        if (!row?.is_active || row.vendor_id !== item.vendorId || stock < item.quantity) throw new Error(`${item.productName} is no longer available in the selected quantity. Please update your cart.`);
         if (price !== item.price) priceChanged = true;
         updateItemDetails(item.vendorProductId, price, stock);
       }
       if (priceChanged) throw new Error("A product price changed. We updated your cart; please review the new subtotal before placing the order.");
 
-      const currentDeliveryFee = Number(vendor.base_delivery_fee);
-      if (deliveryFee !== null && currentDeliveryFee !== deliveryFee) {
-        setDeliveryFee(currentDeliveryFee);
+      const currentFees = Object.fromEntries(vendor.map((shop) => [shop.id, Number(shop.base_delivery_fee)]));
+      if (vendorIds.some((id) => currentFees[id] !== deliveryFees[id])) {
+        setDeliveryFees(currentFees);
         throw new Error("The delivery fee changed. Review the updated total before placing the order.");
       }
 
-      const { data: orderId, error } = await supabase.rpc("create_order", {
-        p_vendor_id: vendorId,
+      const { data: orderIds, error } = await supabase.rpc("create_multi_vendor_orders", {
         p_address_id: selectedAddressId,
         p_items: items.map((item: CartItem) => ({ vendor_product_id: item.vendorProductId, quantity: item.quantity })),
         p_payment_method: "cash_on_delivery",
       });
-      if (error || !orderId) {
+      if (error || !orderIds?.length) {
         const detail = error?.message || "Order could not be created.";
-        if (detail.includes("does not deliver")) throw new Error("This shop cannot deliver to that address. Choose another address or shop.");
+        if (detail.includes("does not deliver")) throw new Error("A shop in your cart cannot deliver to that address. Choose another address or remove that shop's products.");
         if (detail.includes("stock") || detail.includes("available")) throw new Error("A product is no longer available in that quantity. Please refresh your cart.");
-        throw new Error("We could not place your order. Please try again.");
+        throw new Error("We could not place your orders. Please try again.");
       }
 
       clearCart();
-      router.push(`/orders/${orderId}`);
+      router.push(`/orders/confirmation?ids=${encodeURIComponent(orderIds.join(","))}`);
     } catch (error) {
       console.error("Order placement failed:", error);
-      setMessage(error instanceof Error ? error.message : "We could not place your order. Please try again.");
+      setMessage(error instanceof Error ? error.message : "We could not place your orders. Please try again.");
     } finally {
       setPlacingOrder(false);
     }
@@ -170,16 +180,16 @@ export function CheckoutForm({ initialAddresses }: { initialAddresses: Address[]
     <main className="simple-page">
       <header className="product-page-header"><Link className="brand" href="/"><span className="brand-mark">H</span><span className="brand-name">hardware<span>pasal</span></span></Link><Link className="back-link" href="/cart">← Back to cart</Link></header>
       <section className="checkout-content">
-        <p className="section-kicker">One shop, one order</p>
+        <p className="section-kicker">One checkout across {vendors.length} {vendors.length === 1 ? "shop" : "shops"}</p>
         <h1>Checkout</h1>
-        <p className="checkout-vendor">Ordering from <strong>{vendorName}</strong></p>
+        <p className="checkout-vendor">Each shop receives a separate order. Orders are placed together only if every shop can fulfill its part.</p>
         <div className="checkout-layout">
           <div className="checkout-main">
             <section className="checkout-panel">
               <div className="checkout-panel-heading"><div><small>Step 1</small><h2>Delivery address</h2></div>{addresses.length > 0 && <button type="button" onClick={() => setShowAddressForm(!showAddressForm)}>{showAddressForm ? "Choose saved address" : "+ Add address"}</button>}</div>
               {!showAddressForm && addresses.length > 0 && (
                 <div className="saved-addresses">
-                  {addresses.map((address) => <label className={`address-option ${selectedAddressId === address.id ? "selected" : ""}`} key={address.id}>
+                  {addresses.map((address) => <label aria-label={`Delivery address: ${address.label}, ${address.recipient_name}, ${address.address_line}, ${address.city}`} className={`address-option ${selectedAddressId === address.id ? "selected" : ""}`} key={address.id}>
                     <input type="radio" name="delivery-address" value={address.id} checked={selectedAddressId === address.id} onChange={() => setSelectedAddressId(address.id)} />
                     <span><strong>{address.label}{address.is_default ? " · Default" : ""}</strong><small>{address.recipient_name} · {address.phone}</small><small>{address.address_line}, {address.city}{address.district ? `, ${address.district}` : ""}</small></span>
                   </label>)}
@@ -193,9 +203,23 @@ export function CheckoutForm({ initialAddresses }: { initialAddresses: Address[]
             </section>
             <section className="checkout-panel payment-panel"><div><small>Step 2</small><h2>Payment method</h2></div><div className="payment-choice"><span className="payment-radio" /><div><strong>Cash on delivery</strong><small>Pay the rider when your order arrives.</small></div><b>Available</b></div><p>Online payments will appear here after a payment provider is integrated.</p></section>
             {message && <p className="checkout-message" role="alert">{message}</p>}
-            <button className="place-order-button" type="button" onClick={() => void submitOrder()} disabled={placingOrder || !selectedAddressId || deliveryFee === null}>{placingOrder ? "Placing order…" : "Place order · Cash on delivery"}</button>
+            <button className="place-order-button" type="button" onClick={() => void submitOrder()} disabled={placingOrder || !selectedAddressId || deliveryFees === null}>{placingOrder ? "Placing orders…" : "Place orders · Cash on delivery"}</button>
           </div>
-          <aside className="checkout-summary"><h2>Order summary</h2><p className="summary-shop">{vendorName}</p>{items.map((item) => <div className="checkout-line" key={item.vendorProductId}><span>{item.productName} × {item.quantity}</span><strong>{npr.format(item.price * item.quantity)}</strong></div>)}<div className="summary-divider" /><div className="checkout-line"><span>Items subtotal</span><strong>{npr.format(subtotal)}</strong></div><div className="checkout-line"><span>Delivery fee</span><strong>{deliveryFee === null ? "Checking…" : deliveryFee === 0 ? "Free" : npr.format(deliveryFee)}</strong></div><div className="summary-divider" /><div className="checkout-line total-line"><strong>Estimated total</strong><strong>{deliveryFee === null ? "—" : npr.format(subtotal + deliveryFee)}</strong></div><p>We recheck current prices and stock before the order is created.</p></aside>
+          <aside className="checkout-summary">
+            <h2>Order summary</h2>
+            {vendors.map((vendor) => <section key={vendor.vendorId}>
+              <p className="summary-shop">{vendor.vendorName}</p>
+              {items.filter((item) => item.vendorId === vendor.vendorId).map((item) => <div className="checkout-line" key={item.vendorProductId}><span>{item.productName} × {item.quantity}</span><strong>{npr.format(item.price * item.quantity)}</strong></div>)}
+              <div className="checkout-line"><span>Items subtotal</span><strong>{npr.format(vendor.subtotal)}</strong></div>
+              <div className="checkout-line"><span>Delivery fee</span><strong>{deliveryFees === null ? "Checking…" : deliveryFees[vendor.vendorId] === 0 ? "Free" : npr.format(deliveryFees[vendor.vendorId] ?? 0)}</strong></div>
+            </section>)}
+            <div className="summary-divider" />
+            <div className="checkout-line"><strong>Items subtotal</strong><strong>{npr.format(subtotal)}</strong></div>
+            <div className="checkout-line"><span>Total delivery fees</span><strong>{totalDeliveryFees === null ? "Checking…" : totalDeliveryFees === 0 ? "Free" : npr.format(totalDeliveryFees)}</strong></div>
+            <div className="summary-divider" />
+            <div className="checkout-line total-line"><strong>Estimated total</strong><strong>{totalDeliveryFees === null ? "—" : npr.format(subtotal + totalDeliveryFees)}</strong></div>
+            <p>We recheck every shop’s delivery area, prices, and stock before placing all orders atomically.</p>
+          </aside>
         </div>
       </section>
     </main>

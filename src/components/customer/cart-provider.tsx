@@ -14,13 +14,19 @@ export type CartItem = {
   quantity: number;
 };
 
+export type CartVendorSummary = {
+  vendorId: string;
+  vendorName: string;
+  itemCount: number;
+  subtotal: number;
+};
+
 type CartContextValue = {
   items: CartItem[];
+  vendors: CartVendorSummary[];
   ready: boolean;
   count: number;
   subtotal: number;
-  vendorId: string | null;
-  vendorName: string | null;
   addItem: (item: Omit<CartItem, "quantity">) => string | null;
   setQuantity: (vendorProductId: string, quantity: number) => void;
   updateItemDetails: (vendorProductId: string, price: number, availableStock: number) => void;
@@ -63,19 +69,27 @@ export function CartProvider({ children }: { children: ReactNode }) {
   }, [items, ready]);
 
   const value = useMemo<CartContextValue>(() => {
-    const first = items[0];
+    const vendorsById = new Map<string, CartVendorSummary>();
+    for (const item of items) {
+      const vendor = vendorsById.get(item.vendorId) ?? {
+        vendorId: item.vendorId,
+        vendorName: item.vendorName,
+        itemCount: 0,
+        subtotal: 0,
+      };
+      vendor.itemCount += item.quantity;
+      vendor.subtotal += item.price * item.quantity;
+      vendorsById.set(item.vendorId, vendor);
+    }
+
     return {
       items,
+      vendors: [...vendorsById.values()],
       ready,
       count: items.reduce((sum, item) => sum + item.quantity, 0),
       subtotal: items.reduce((sum, item) => sum + item.price * item.quantity, 0),
-      vendorId: first?.vendorId ?? null,
-      vendorName: first?.vendorName ?? null,
       addItem(item) {
         if (item.availableStock < 1) return "This item is currently out of stock.";
-        if (first && first.vendorId !== item.vendorId) {
-          return `Your cart has items from ${first.vendorName}. Checkout one shop at a time, or clear your cart to shop here.`;
-        }
         const existingItem = items.find((entry) => entry.vendorProductId === item.vendorProductId);
         if (existingItem && existingItem.quantity >= item.availableStock) return `Only ${item.availableStock} are available from this shop.`;
         if (!existingItem && items.length >= 50) return "An order can contain up to 50 different products.";

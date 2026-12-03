@@ -181,7 +181,7 @@ export default function AllReviewsScreen() {
             </Card>
           )}
           ListFooterComponent={hasMore && !loadingMore ? (
-            <TouchableOpacity onPress={loadData} style={{ padding: spacing.md, alignItems: 'center' }}>
+            <TouchableOpacity onPress={() => { void loadData(); }} style={{ padding: spacing.md, alignItems: 'center' }}>
               <Text style={{ color: colors.green, fontWeight: '700' }}>Load more</Text>
             </TouchableOpacity>
           ) : loadingMore ? (

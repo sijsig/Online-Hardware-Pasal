@@ -1,20 +1,15 @@
-import { test as setup, expect } from '@playwright/test';
-import { test as testBase, TestUserRole } from './utils/test-helpers';
+import { test as setup } from '@playwright/test';
+import type { TestUserRole } from './utils/test-helpers';
 import fs from 'fs';
 import path from 'path';
 import { createClient } from '@supabase/supabase-js';
 import { createSupabaseSSRCookies } from './utils/supabase-cookie-helper';
+import { getE2EEnvironment } from './utils/e2e-environment';
 
-// Load test environment variables
-require('dotenv').config({ path: path.join(__dirname, '..', '.env.test') });
-
-const baseURL = process.env.PLAYWRIGHT_BASE_URL || 'http://localhost:8080';
-const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || 'https://hhavjnfgedskwomdbpsj.supabase.co';
-const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
-
-if (!supabaseServiceKey) {
-  console.warn("WARNING: SUPABASE_SERVICE_ROLE_KEY not set. Admin API calls will fail.");
-}
+const e2eEnvironment = getE2EEnvironment();
+const baseURL = e2eEnvironment.baseURL;
+const supabaseUrl = e2eEnvironment.supabaseUrl;
+const supabaseServiceKey = e2eEnvironment.serviceRoleKey;
 
 // Use project root's playwright/.auth directory
 const authDir = path.join(__dirname, '..', 'playwright', '.auth');

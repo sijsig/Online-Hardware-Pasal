@@ -31,6 +31,9 @@
     "recharts": "^2.15.4"
   },
   "devDependencies": {
+    "@next/eslint-plugin-next": "15.5.29",
+    "@typescript-eslint/eslint-plugin": "^8.73.0",
+    "@typescript-eslint/parser": "^8.73.0",
     "@playwright/test": "^1.40.0",
     "@tailwindcss/postcss": "^4.3.3",
     "@types/node": "^22.0.0",
@@ -39,9 +42,16 @@
     "dotenv": "^16.6.1",
     "eslint": "^9.39.5",
     "eslint-config-next": "^15.3.0",
+    "eslint-plugin-import": "^2.32.0",
+    "eslint-plugin-jsx-a11y": "^6.10.2",
+    "eslint-plugin-react": "^7.37.5",
+    "eslint-plugin-react-hooks": "^5.2.0",
     "playwright": "^1.40.0",
     "supabase": "^3.2.0-beta.16",
     "tailwindcss": "^4.3.3",
     "typescript": "^5.6.0"
+  },
+  "overrides": {
+    "postcss": "^8.5.33"
   }
 }

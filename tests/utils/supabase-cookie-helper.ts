@@ -4,6 +4,8 @@
  * with the storage key as the cookie name, not separate access/refresh token cookies.
  */
 
+import { getE2EEnvironment } from './e2e-environment';
+
 // Base64URL encoding (from @supabase/ssr)
 const TO_BASE64URL = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_".split("");
 
@@ -97,9 +99,8 @@ function createChunks(key: string, value: string, chunkSize?: number): Array<{ n
  * Default: sb-<project-ref>-auth-token
  */
 export function getSupabaseStorageKey(): string {
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || 'https://hhavjnfgedskwomdbpsj.supabase.co';
-  const match = supabaseUrl.match(/https:\/\/([^.]+)\.supabase\.co/);
-  const projectRef = match ? match[1] : 'hhavjnfgedskwomdbpsj';
+  const { supabaseUrl } = getE2EEnvironment();
+  const projectRef = new URL(supabaseUrl).hostname.split('.')[0];
   return `sb-${projectRef}-auth-token`;
 }
 
@@ -114,7 +115,7 @@ export function createSupabaseSSRCookies(session: {
   user: any;
 }): Array<{ name: string; value: string; url: string; httpOnly: boolean; secure: boolean; sameSite: 'Lax' | 'Strict' | 'None'; maxAge: number }> {
   const storageKey = getSupabaseStorageKey();
-  const baseURL = process.env.PLAYWRIGHT_BASE_URL || 'http://localhost:8888';
+  const baseURL = getE2EEnvironment().baseURL;
 
   // Build the session object as @supabase/ssr expects it
   // This matches the auth-js session format

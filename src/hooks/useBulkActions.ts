@@ -31,18 +31,7 @@ export function useBulkActions<T extends { id: string }>(
 ) {
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [selectAll, setSelectAll] = useState(false);
-
-  // Create action hooks for each config
-  const actionHooks = useMemo(
-    () =>
-      configs.map((config) =>
-        useAdminAction(config.action, {
-          successMessage: "",
-          errorMessage: config.errorMessage,
-        })
-      ),
-    [configs]
-  );
+  const [isLoading, setIsLoading] = useState(false);
 
   // Toggle single item selection
   const toggleSelect = useCallback((id: string) => {
@@ -83,10 +72,9 @@ export function useBulkActions<T extends { id: string }>(
   const executeBulkAction = useCallback(
     async (configIndex: number) => {
       const config = configs[configIndex];
-      const hook = actionHooks[configIndex];
       const itemsToProcess = selectedItems;
 
-      if (itemsToProcess.length === 0) return;
+      if (!config || itemsToProcess.length === 0 || isLoading) return;
 
       // Show confirmation if needed
       if (config.confirmMessage) {
@@ -100,36 +88,38 @@ export function useBulkActions<T extends { id: string }>(
       let errorCount = 0;
       const errors: string[] = [];
 
-      // Process each item sequentially (could be parallelized with Promise.allSettled)
-      for (const item of itemsToProcess) {
-        try {
-          const result = await hook.execute(item.id);
-          if (result?.success !== false) {
-            successCount++;
-          } else {
+      setIsLoading(true);
+      try {
+        for (const item of itemsToProcess) {
+          try {
+            const result = await config.action(item.id);
+            if (result?.success !== false) {
+              successCount++;
+            } else {
+              errorCount++;
+              errors.push(`${item.id}: ${result?.error || "Unknown error"}`);
+            }
+          } catch (err) {
             errorCount++;
-            errors.push(`${item.id}: ${result?.error || "Unknown error"}`);
+            errors.push(`${item.id}: ${err instanceof Error ? err.message : "Unknown error"}`);
           }
-        } catch (err) {
-          errorCount++;
-          errors.push(`${item.id}: ${err instanceof Error ? err.message : "Unknown error"}`);
         }
-      }
 
-      // Show results
-      if (successCount > 0) {
-        alert(config.successMessage.replace("{count}", successCount.toString()));
-      }
-      if (errorCount > 0) {
-        alert(`${errorCount} failed:\n${errors.join("\n")}`);
-      }
+        if (successCount > 0) {
+          alert(config.successMessage.replace("{count}", successCount.toString()));
+        }
+        if (errorCount > 0) {
+          alert(`${errorCount} failed:\n${errors.join("\n")}`);
+        }
 
-      // Clear selection after bulk action
-      clearSelection();
+        clearSelection();
 
-      return { successCount, errorCount };
+        return { successCount, errorCount };
+      } finally {
+        setIsLoading(false);
+      }
     },
-    [configs, actionHooks, selectedItems, clearSelection]
+    [configs, selectedItems, clearSelection, isLoading]
   );
 
   // Derived state
@@ -152,7 +142,7 @@ export function useBulkActions<T extends { id: string }>(
     // Action configs (for rendering toolbar)
     configs,
     // Loading states
-    loading: actionHooks.some((h) => h.loading),
+    loading: isLoading,
   };
 }
 

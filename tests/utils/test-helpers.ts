@@ -1,5 +1,6 @@
 import { Page, Locator, expect, APIRequestContext } from '@playwright/test';
 import { createSupabaseSSRCookies } from './supabase-cookie-helper';
+import { getE2EEnvironment } from './e2e-environment';
 
 export const TEST_USERS = {
   customer: { email: 'customer@test.com', password: 'TestPass123!' },
@@ -10,81 +11,7 @@ export const TEST_USERS = {
 
 export type TestUserRole = keyof typeof TEST_USERS;
 
-const BASE_URL = process.env.PLAYWRIGHT_BASE_URL || 'http://localhost:8080';
-
-// Admin client for user management
-const { createClient } = require('@supabase/supabase-js');
-const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || 'https://hhavjnfgedskwomdbpsj.supabase.co';
-const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
-
-function getAdminSupabase() {
-  return createClient(supabaseUrl, supabaseServiceKey, {
-    auth: { autoRefreshToken: false, persistSession: false }
-  });
-}
-
-async function getSessionViaAPI(request: APIRequestContext, role: TestUserRole) {
-  const user = TEST_USERS[role];
-  
-  // Try login via mobile API
-  const loginResponse = await request.post(`${BASE_URL}/api/mobile/auth/login`, {
-    data: { email: user.email, password: user.password },
-  });
-  
-  // Check if response is JSON
-  const contentType = loginResponse.headers()['content-type'] || '';
-  if (!contentType.includes('application/json')) {
-    const text = await loginResponse.text();
-    throw new Error(`Expected JSON response from login, got HTML: ${text.substring(0, 200)}`);
-  }
-  
-  const loginData = await loginResponse.json();
-  
-  if (loginData.success) {
-    return loginData.data.session;
-  }
-  
-  // Try signup if login fails
-  const signupResponse = await request.post(`${BASE_URL}/api/mobile/auth/signup`, {
-    data: {
-      email: user.email,
-      password: user.password,
-      full_name: `Test ${role.charAt(0).toUpperCase() + role.slice(1)}`,
-      phone: '9800000000',
-      role,
-    },
-  });
-  
-  const signupContentType = signupResponse.headers()['content-type'] || '';
-  if (!signupContentType.includes('application/json')) {
-    const text = await signupResponse.text();
-    throw new Error(`Expected JSON response from signup, got HTML: ${text.substring(0, 200)}`);
-  }
-  
-  const signupData = await signupResponse.json();
-  if (!signupData.success) {
-    throw new Error(`Failed to authenticate ${role}: ${signupData.error || loginData.error}`);
-  }
-  
-  return signupData.data.session;
-}
-
-async function authenticateViaAPI(page: Page, role: TestUserRole) {
-  const apiRequest = page.request;
-  
-  const session = await getSessionViaAPI(apiRequest, role);
-  
-  // Set cookies with correct Supabase SSR cookie format
-  const ssrCookies = createSupabaseSSRCookies({
-    access_token: session.access_token,
-    refresh_token: session.refresh_token,
-    expires_at: session.expires_at,
-    user: { id: session.user.id, email: session.user.email }, // minimal user object
-  });
-  await page.context().addCookies(ssrCookies);
-  
-  return session;
-}
+const BASE_URL = getE2EEnvironment().baseURL;
 
 export async function login(page: Page, role: TestUserRole, request?: APIRequestContext) {
   const user = TEST_USERS[role];

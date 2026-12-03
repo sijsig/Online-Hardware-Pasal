@@ -8,6 +8,8 @@ coverage/
 *.tsbuildinfo
 .env*
 !.env.example
+!.env.test.example
+.env.test
 .vercel/
 .DS_Store
 supabase/.temp/

@@ -1,6 +1,6 @@
 import React, { Component, ErrorInfo, ReactNode } from "react";
 import { View, Text, Button, StyleSheet, ScrollView, ActivityIndicator } from "react-native";
-import { captureError } from "@/monitoring/sentry";
+import { captureError } from "@/src/monitoring/sentry";
 
 interface Props {
   children: ReactNode;

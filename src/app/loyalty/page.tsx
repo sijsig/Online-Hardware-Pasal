@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { Loyalty } from "@/components/customer/loyalty";
@@ -14,7 +15,7 @@ export default async function LoyaltyPage() {
   return (
     <main className="simple-page">
       <header className="product-page-header">
-        <a className="brand" href="/"><span className="brand-mark">H</span><span className="brand-name">hardware<span>pasal</span></span></a>
+        <Link className="brand" href="/"><span className="brand-mark">H</span><span className="brand-name">hardware<span>pasal</span></span></Link>
       </header>
       <section className="account-content max-w-3xl mx-auto px-4 py-8">
         <p className="section-kicker">Rewards</p>

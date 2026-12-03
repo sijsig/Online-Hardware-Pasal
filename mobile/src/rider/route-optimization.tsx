@@ -1,13 +1,15 @@
 import { useEffect, useState, useMemo } from 'react';
-import { Alert, View, Text, TouchableOpacity, FlatList, StyleSheet } from 'react-native';
+import { ActivityIndicator, Alert, View, Text, FlatList, StyleSheet, Linking } from 'react-native';
 import * as Location from 'expo-location';
-import { Linking } from 'expo-linking';
+import { router } from 'expo-router';
 import { AppButton, Card, Notice, PageHeader, Screen, SectionTitle } from '@/src/components/ui';
 import { useAuth } from '@/src/auth/auth-provider';
 import { supabase } from '@/src/lib/supabase';
-import { formatDistance, money, navigationUrl } from '@/src/marketplace';
+import { formatDistance, money } from '@/src/marketplace';
+import { navigationUrl } from '@/src/maps/navigation';
 import { colors, spacing, radius } from '@/src/theme';
 import { useOfflineMode } from './offline-mode';
+import type { Json } from '../../../src/types/database';
 
 type DeliveryStop = {
   assignmentId: string;
@@ -24,6 +26,10 @@ type DeliveryStop = {
   status: 'pending' | 'completed' | 'skipped';
 };
 
+function asJsonRecord(value: Json): Record<string, Json | undefined> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value) ? value : {};
+}
+
 export default function RouteOptimizationScreen() {
   const { session } = useAuth();
   const { isOnline } = useOfflineMode();
@@ -33,11 +39,6 @@ export default function RouteOptimizationScreen() {
   const [currentLocation, setCurrentLocation] = useState<{ latitude: number; longitude: number } | null>(null);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
-
-  useEffect(() => {
-    loadActiveDeliveries();
-    getCurrentLocation();
-  }, [session]);
 
   const getCurrentLocation = async () => {
     try {
@@ -59,7 +60,7 @@ export default function RouteOptimizationScreen() {
       const { data, error: deliveryError } = await supabase.rpc('rider_get_my_deliveries');
       if (deliveryError) throw deliveryError;
 
-      const activeDeliveries = (data ?? []).filter((d: any) => 
+      const activeDeliveries = (data ?? []).filter((d) =>
         ['offered', 'accepted', 'picked_up'].includes(d.assignment_status)
       );
 
@@ -72,8 +73,8 @@ export default function RouteOptimizationScreen() {
       const newStops: DeliveryStop[] = [];
       
       for (const delivery of activeDeliveries) {
-        const shop = delivery.shop_snapshot ?? {};
-        const customer = delivery.customer_snapshot ?? {};
+        const shop = asJsonRecord(delivery.shop_snapshot);
+        const customer = asJsonRecord(delivery.customer_snapshot);
         
         // Add pickup stop if not picked up yet
         if (delivery.assignment_status !== 'picked_up') {
@@ -101,8 +102,8 @@ export default function RouteOptimizationScreen() {
           longitude: Number(customer.longitude) || 0,
           customerName: String(customer.recipient_name ?? 'Customer'),
           total: delivery.total,
-          codAmount: delivery.cod_amount,
-          status: delivery.assignment_status === 'picked_up' ? 'pending' : 'completed',
+          codAmount: delivery.total,
+          status: 'pending',
         });
       }
 
@@ -115,6 +116,11 @@ export default function RouteOptimizationScreen() {
       setLoading(false);
     }
   };
+
+  useEffect(() => {
+    void loadActiveDeliveries();
+    void getCurrentLocation();
+  }, [session]);
 
   const optimizeRoute = async () => {
     if (stops.length < 2) {
@@ -132,7 +138,7 @@ export default function RouteOptimizationScreen() {
       let currentLng = currentLocation?.longitude;
       
       // If no current location, use first stop
-      if (!currentLat) {
+      if (currentLat == null || currentLng == null) {
         currentLat = stops[0].latitude;
         currentLng = stops[0].longitude;
       }
@@ -140,6 +146,8 @@ export default function RouteOptimizationScreen() {
       const unvisited = [...stops.filter(s => s.status === 'pending')];
       const optimized: DeliveryStop[] = [];
       const completed = stops.filter(s => s.status === 'completed');
+      const pickupStops = new Set(unvisited.filter((stop) => stop.type === 'pickup').map((stop) => stop.assignmentId));
+      const pickedUp = new Set(completed.filter((stop) => stop.type === 'pickup').map((stop) => stop.assignmentId));
 
       while (unvisited.length > 0) {
         let nearestIndex = -1;
@@ -147,6 +155,7 @@ export default function RouteOptimizationScreen() {
 
         for (let i = 0; i < unvisited.length; i++) {
           const stop = unvisited[i];
+          if (stop.type === 'dropoff' && pickupStops.has(stop.assignmentId) && !pickedUp.has(stop.assignmentId)) continue;
           const distance = calculateDistance(currentLat!, currentLng!, stop.latitude, stop.longitude);
           if (distance < nearestDistance) {
             nearestDistance = distance;
@@ -158,6 +167,7 @@ export default function RouteOptimizationScreen() {
           const nextStop = unvisited.splice(nearestIndex, 1)[0];
           nextStop.sequence = optimized.length;
           optimized.push(nextStop);
+          if (nextStop.type === 'pickup') pickedUp.add(nextStop.assignmentId);
           currentLat = nextStop.latitude;
           currentLng = nextStop.longitude;
         }
@@ -186,32 +196,18 @@ export default function RouteOptimizationScreen() {
     }
   };
 
-  const markStopComplete = async (index: number) => {
-    const stop = stops[index];
-    if (stop.status === 'completed') return;
-
-    const updated = [...stops];
-    updated[index] = { ...stop, status: 'completed' };
-    setStops(updated);
-
-    // If it's a pickup, update delivery status
-    if (stop.type === 'pickup') {
-      // Could call rider_update_delivery here
-    }
-  };
-
   const totalDistance = useMemo(() => {
     let distance = 0;
     let prevLat = currentLocation?.latitude;
     let prevLng = currentLocation?.longitude;
     
-    if (!prevLat && stops.length > 0) {
+    if (prevLat == null && stops.length > 0) {
       prevLat = stops[0].latitude;
       prevLng = stops[0].longitude;
     }
     
     for (const stop of stops.filter(s => s.status === 'pending')) {
-      if (prevLat && prevLng) {
+      if (prevLat != null && prevLng != null) {
         distance += calculateDistance(prevLat, prevLng, stop.latitude, stop.longitude);
       }
       prevLat = stop.latitude;
@@ -228,7 +224,7 @@ export default function RouteOptimizationScreen() {
     return (
       <Screen>
         <PageHeader title="Route Optimization" subtitle="Sign in to optimize delivery routes" />
-        <AppButton title="Sign in" onPress={() => {}} />
+        <AppButton title="Sign in" onPress={() => router.push('/login')} />
       </Screen>
     );
   }
@@ -241,13 +237,15 @@ export default function RouteOptimizationScreen() {
         subtitle={`${pendingStops.length} pending · ${completedStops.length} completed`}
       />
 
+      {loading ? <ActivityIndicator color={colors.green} /> : null}
+
       {error ? <Notice tone="error">{error}</Notice> : null}
       {success ? <Notice tone="success">{success}</Notice> : null}
 
       {!isOnline && (
         <Card style={{ backgroundColor: colors.amberSoft, marginBottom: spacing.md }}>
           <Text style={{ color: colors.amber, fontWeight: '700' }}>⚠️ Offline mode</Text>
-          <Text style={{ color: colors.ink, marginTop: 4 }}>Route changes will sync when online.</Text>
+          <Text style={{ color: colors.ink, marginTop: 4 }}>Route data may be out of date. Delivery status changes need an internet connection.</Text>
         </Card>
       )}
 
@@ -302,7 +300,6 @@ export default function RouteOptimizationScreen() {
               stop={item}
               index={index}
               onNavigate={() => navigateToStop(item)}
-              onComplete={() => markStopComplete(index)}
             />
           )}
           ItemSeparatorComponent={() => <View style={styles.separator} />}
@@ -312,11 +309,10 @@ export default function RouteOptimizationScreen() {
   );
 }
 
-function DeliveryStopCard({ stop, index, onNavigate, onComplete }: { 
+function DeliveryStopCard({ stop, index, onNavigate }: {
   stop: DeliveryStop; 
   index: number; 
   onNavigate: () => void; 
-  onComplete: () => void; 
 }) {
   const isPickup = stop.type === 'pickup';
   const isCompleted = stop.status === 'completed';
@@ -333,7 +329,7 @@ function DeliveryStopCard({ stop, index, onNavigate, onComplete }: {
             isPickup ? styles.badgePickup : styles.badgeDropoff,
             isCompleted && styles.badgeCompleted,
           ]}>
-            <Text style={styles.stopTypeText}>{isPickup ? 'PICKUP' : 'DROPOFF'}</Text>
+            <Text style={[styles.stopTypeText, isPickup ? styles.stopTypePickup : styles.stopTypeDropoff]}>{isPickup ? 'PICKUP' : 'DROPOFF'}</Text>
           </View>
           {isCompleted && <Text style={styles.completedText}>✓ Done</Text>}
         </View>
@@ -354,11 +350,8 @@ function DeliveryStopCard({ stop, index, onNavigate, onComplete }: {
         {!isCompleted && (
           <AppButton title="Navigate" variant="secondary" onPress={onNavigate} />
         )}
-        {!isCompleted && (
-          <AppButton title="Mark Complete" variant={isPickup ? 'primary' : 'primary'} onPress={onComplete} />
-        )}
         {isCompleted && (
-          <AppButton title="Completed" variant="quiet" disabled />
+          <Text style={styles.completedText}>This stop is complete</Text>
         )}
       </View>
     </Card>
@@ -438,8 +431,9 @@ const styles = StyleSheet.create({
   stopTypeText: {
     fontSize: 11,
     fontWeight: '800',
-    color: isPickup ? colors.blue : colors.amber,
   },
+  stopTypePickup: { color: colors.blue },
+  stopTypeDropoff: { color: colors.amber },
   completedText: {
     color: colors.green,
     fontWeight: '800',

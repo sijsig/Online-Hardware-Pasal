@@ -60,8 +60,6 @@ export function CartProvider({ children }: { children: ReactNode }) {
     count: items.reduce((sum, item) => sum + item.quantity, 0),
     add(item) {
       if (item.availableStock < 1) return 'This product is currently out of stock.';
-      const shop = items[0];
-      if (shop && shop.vendorId !== item.vendorId) return `Your cart has products from ${shop.vendorName}. Checkout one shop at a time.`;
       const existing = items.find((row) => row.vendorProductId === item.vendorProductId);
       if (existing && existing.quantity >= item.availableStock) return `Only ${item.availableStock} are available from this shop.`;
       if (!existing && items.length >= 50) return 'An order can contain up to 50 different products.';

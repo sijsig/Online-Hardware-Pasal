@@ -178,6 +178,7 @@ export function ChatScreen({ orderId, initiatorRole, otherParticipantName }: Cha
       >
         <View style={{ flexDirection: 'row', alignItems: 'center', padding: spacing.md, gap: 8 }}>
           <Field
+            label="Message"
             value={newMessage}
             onChangeText={setNewMessage}
             placeholder="Type a message..."

@@ -17,4 +17,4 @@ export const colors = {
 };
 
 export const spacing = { xxs: 4, xs: 8, sm: 12, md: 16, lg: 22, xl: 30, xxl: 40 };
-export const radius = { sm: 9, md: 15, lg: 22, pill: 999 };
+export const radius = { sm: 9, md: 15, lg: 22, pill: 999, full: 999 };

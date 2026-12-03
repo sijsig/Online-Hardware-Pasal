@@ -6,7 +6,7 @@ import { useCart } from "@/components/customer/cart-provider";
 const npr = new Intl.NumberFormat("en-NP", { style: "currency", currency: "NPR", maximumFractionDigits: 0 });
 
 export default function CartPage() {
-  const { items, ready, vendorName, subtotal, setQuantity, removeItem, clearCart } = useCart();
+  const { items, vendors, ready, subtotal, setQuantity, removeItem, clearCart } = useCart();
 
   return (
     <main className="simple-page">
@@ -15,7 +15,7 @@ export default function CartPage() {
         <Link className="back-link" href="/">Continue shopping</Link>
       </header>
       <section className="cart-content">
-        <p className="section-kicker">Your order</p>
+        <p className="section-kicker">One checkout · separate shop orders</p>
         <h1>Your cart</h1>
         {!ready ? <div className="empty-cart"><p>Loading your cart…</p></div> : items.length === 0 ? (
           <div className="empty-cart">
@@ -27,7 +27,7 @@ export default function CartPage() {
         ) : (
           <div className="cart-layout">
             <section className="cart-items-panel">
-              <div className="cart-shop-heading"><div className="offer-shop-icon" aria-hidden="true">⌂</div><div><small>One shop per order</small><strong>{vendorName}</strong></div><button type="button" onClick={clearCart}>Clear cart</button></div>
+              <div className="cart-shop-heading"><div className="offer-shop-icon" aria-hidden="true">⌂</div><div><small>{vendors.length} {vendors.length === 1 ? "shop" : "shops"} · each shop receives its own order</small><strong>{vendors.map((vendor) => vendor.vendorName).join(" · ")}</strong></div><button type="button" onClick={clearCart}>Clear cart</button></div>
               {items.map((item) => (
                 <article className="cart-line" key={item.vendorProductId}>
                   <div className="product-visual" aria-hidden="true">⌁</div>
@@ -38,10 +38,11 @@ export default function CartPage() {
               ))}
             </section>
             <aside className="cart-summary">
-              <h2>Order summary</h2>
+              <h2>Checkout summary</h2>
               <div><span>Items subtotal</span><strong>{npr.format(subtotal)}</strong></div>
-              <div><span>Delivery fee</span><span>Confirmed at checkout</span></div>
-              <p>Prices and stock are checked again when you place the order.</p>
+              <div><span>Shop orders</span><span>{vendors.length}</span></div>
+              <div><span>Delivery fees</span><span>Calculated per shop</span></div>
+              <p>One order is created per shop. Prices, stock, delivery coverage, and fees are checked again before all orders are placed together.</p>
               <Link className="primary-link-button" href="/checkout">Continue to checkout <span>→</span></Link>
               <Link className="summary-back-link" href="/">Keep shopping</Link>
             </aside>

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useCallback, useEffect } from "react";
+import React, { useState, useCallback, useEffect, useId } from "react";
 import { createContext, useContext } from "react";
 
 /* ============================================================
@@ -190,6 +190,7 @@ function DateRangeFilterInput({
   value: any; 
   onChange: (value: any) => void 
 }) {
+  const fieldId = useId();
   const [from, setFrom] = useState<string>("");
   const [to, setTo] = useState<string>("");
 
@@ -209,8 +210,9 @@ function DateRangeFilterInput({
   return (
     <div className="grid gap-2 sm:grid-cols-2">
       <div>
-        <label className="block text-xs text-gray-500 dark:text-gray-400 mb-1">From</label>
+        <label htmlFor={`${fieldId}-from`} className="block text-xs text-gray-500 dark:text-gray-400 mb-1">From</label>
         <input
+          id={`${fieldId}-from`}
           type="date"
           value={from}
           onChange={(e) => { setFrom(e.target.value); handleChange(); }}
@@ -218,8 +220,9 @@ function DateRangeFilterInput({
         />
       </div>
       <div>
-        <label className="block text-xs text-gray-500 dark:text-gray-400 mb-1">To</label>
+        <label htmlFor={`${fieldId}-to`} className="block text-xs text-gray-500 dark:text-gray-400 mb-1">To</label>
         <input
+          id={`${fieldId}-to`}
           type="date"
           value={to}
           onChange={(e) => { setTo(e.target.value); handleChange(); }}
@@ -300,6 +303,7 @@ function NumericFilterInput({
   value: any; 
   onChange: (value: any) => void 
 }) {
+  const fieldId = useId();
   const [min, setMin] = useState<string>("");
   const [max, setMax] = useState<string>("");
 
@@ -318,8 +322,9 @@ function NumericFilterInput({
   return (
     <div className="grid gap-2 sm:grid-cols-2">
       <div>
-        <label className="block text-xs text-gray-500 dark:text-gray-400 mb-1">Min</label>
+        <label htmlFor={`${fieldId}-min`} className="block text-xs text-gray-500 dark:text-gray-400 mb-1">Min</label>
         <input
+          id={`${fieldId}-min`}
           type="number"
           value={min}
           onChange={(e) => { setMin(e.target.value); handleChange(); }}
@@ -327,8 +332,9 @@ function NumericFilterInput({
         />
       </div>
       <div>
-        <label className="block text-xs text-gray-500 dark:text-gray-400 mb-1">Max</label>
+        <label htmlFor={`${fieldId}-max`} className="block text-xs text-gray-500 dark:text-gray-400 mb-1">Max</label>
         <input
+          id={`${fieldId}-max`}
           type="number"
           value={max}
           onChange={(e) => { setMax(e.target.value); handleChange(); }}

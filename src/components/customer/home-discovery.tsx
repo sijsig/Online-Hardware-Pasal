@@ -57,6 +57,10 @@ export function HomeDiscovery({ categories }: { categories: Category[] }) {
   const [results, setResults] = useState<NearbyProduct[]>([]);
   const [message, setMessage] = useState("");
   const [hasSearched, setHasSearched] = useState(false);
+  const [categoryId, setCategoryId] = useState("");
+  const [minPrice, setMinPrice] = useState("");
+  const [maxPrice, setMaxPrice] = useState("");
+  const [inStockOnly, setInStockOnly] = useState(true);
 
   function locateCustomer() {
     if (!navigator.geolocation) {
@@ -94,16 +98,30 @@ export function HomeDiscovery({ categories }: { categories: Category[] }) {
       return;
     }
 
+    const minimum = minPrice === "" ? undefined : Number(minPrice);
+    const maximum = maxPrice === "" ? undefined : Number(maxPrice);
+    if ((minimum !== undefined && (!Number.isFinite(minimum) || minimum < 0)) ||
+        (maximum !== undefined && (!Number.isFinite(maximum) || maximum < 0)) ||
+        (minimum !== undefined && maximum !== undefined && minimum > maximum)) {
+      setMessage("Enter a valid price range. The minimum must not exceed the maximum.");
+      return;
+    }
+
     setSearching(true);
     setMessage("");
     try {
       const supabase = createClient();
-      const { data, error } = await supabase.rpc("search_nearby_products", {
+      const { data, error } = await supabase.rpc("search_products_fulltext", {
         p_query: query.trim(),
         p_latitude: location.latitude,
         p_longitude: location.longitude,
         p_radius_meters: 10000,
+        p_category_id: categoryId || undefined,
+        p_min_price: minimum,
+        p_max_price: maximum,
+        p_in_stock_only: inStockOnly,
         p_limit: 30,
+        p_offset: 0,
       });
 
       if (error) throw error;
@@ -114,7 +132,7 @@ export function HomeDiscovery({ categories }: { categories: Category[] }) {
         setMessage("No nearby shop has this product in stock. Try another search or a wider area.");
       }
     } catch (error) {
-      console.error("Nearby product search failed:", error);
+      console.error("Product search failed:", error);
       setMessage("We could not load nearby products. Please try again in a moment.");
     } finally {
       setSearching(false);
@@ -176,6 +194,24 @@ export function HomeDiscovery({ categories }: { categories: Category[] }) {
             />
             <button type="submit" disabled={searching}>{searching ? "Searching…" : "Find hardware"}</button>
           </form>
+          <details className="search-filter-details">
+            <summary>Filter products</summary>
+            <div className="search-filter-panel">
+              <label>Category
+                <select value={categoryId} onChange={(event) => setCategoryId(event.target.value)}>
+                  <option value="">All categories</option>
+                  {categories.map((category) => <option value={category.id} key={category.id}>{category.name}</option>)}
+                </select>
+              </label>
+              <label>Minimum price (NPR)
+                <input type="number" min="0" inputMode="decimal" value={minPrice} onChange={(event) => setMinPrice(event.target.value)} placeholder="Any" />
+              </label>
+              <label>Maximum price (NPR)
+                <input type="number" min="0" inputMode="decimal" value={maxPrice} onChange={(event) => setMaxPrice(event.target.value)} placeholder="Any" />
+              </label>
+              <label className="search-stock-filter"><input type="checkbox" checked={inStockOnly} onChange={(event) => setInStockOnly(event.target.checked)} /> In stock only</label>
+            </div>
+          </details>
           <div className="search-hint"><span>Popular:</span> cement, drill machine, PVC pipe, paint</div>
           {message && <p className="status-message" role="status">{message}</p>}
         </div>

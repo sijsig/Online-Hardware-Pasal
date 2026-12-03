@@ -39,11 +39,14 @@ export function CategoryBrowser({
   subcategories: Category[];
 }) {
   const router = useRouter();
-  const [query, setQuery] = useState(category.name);
+  const [query, setQuery] = useState("");
   const [products, setProducts] = useState<NearbyProduct[]>([]);
   const [message, setMessage] = useState("");
   const [loading, setLoading] = useState(false);
   const [hasSearched, setHasSearched] = useState(false);
+  const [minPrice, setMinPrice] = useState("");
+  const [maxPrice, setMaxPrice] = useState("");
+  const [inStockOnly, setInStockOnly] = useState(true);
 
   async function search(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -54,17 +57,31 @@ export function CategoryBrowser({
       return;
     }
 
+    const minimum = minPrice === "" ? undefined : Number(minPrice);
+    const maximum = maxPrice === "" ? undefined : Number(maxPrice);
+    if ((minimum !== undefined && (!Number.isFinite(minimum) || minimum < 0)) ||
+        (maximum !== undefined && (!Number.isFinite(maximum) || maximum < 0)) ||
+        (minimum !== undefined && maximum !== undefined && minimum > maximum)) {
+      setMessage("Enter a valid price range. The minimum must not exceed the maximum.");
+      return;
+    }
+
     setLoading(true);
     setMessage("");
     navigator.geolocation.getCurrentPosition(async ({ coords }) => {
       try {
         const supabase = createClient();
-        const { data, error } = await supabase.rpc("search_nearby_products", {
+        const { data, error } = await supabase.rpc("search_products_fulltext", {
           p_query: query.trim(),
           p_latitude: coords.latitude,
           p_longitude: coords.longitude,
           p_radius_meters: 10000,
+          p_category_id: category.id,
+          p_min_price: minimum,
+          p_max_price: maximum,
+          p_in_stock_only: inStockOnly,
           p_limit: 30,
+          p_offset: 0,
         });
         if (error) throw error;
         const results = (data ?? []) as NearbyProduct[];
@@ -124,6 +141,18 @@ export function CategoryBrowser({
           <input id="category-search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder={`Search ${category.name.toLowerCase()}`} />
           <button type="submit" disabled={loading}>{loading ? "Searching…" : "Find nearby"}</button>
         </form>
+        <details className="search-filter-details category-search-filters">
+          <summary>Filter {category.name.toLowerCase()}</summary>
+          <div className="search-filter-panel">
+            <label>Minimum price (NPR)
+              <input type="number" min="0" inputMode="decimal" value={minPrice} onChange={(event) => setMinPrice(event.target.value)} placeholder="Any" />
+            </label>
+            <label>Maximum price (NPR)
+              <input type="number" min="0" inputMode="decimal" value={maxPrice} onChange={(event) => setMaxPrice(event.target.value)} placeholder="Any" />
+            </label>
+            <label className="search-stock-filter"><input type="checkbox" checked={inStockOnly} onChange={(event) => setInStockOnly(event.target.checked)} /> In stock only</label>
+          </div>
+        </details>
         {message && <p className="status-message" role="status">{message}</p>}
       </section>
 

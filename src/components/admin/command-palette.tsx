@@ -199,15 +199,17 @@ export function CommandPalette() {
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center pt-20" onClick={close}>
+    <div className="fixed inset-0 z-50 flex items-start justify-center pt-20">
       {/* Backdrop */}
-      <div className="absolute inset-0 bg-black/50" onClick={(e) => e.stopPropagation()} />
+      <button
+        type="button"
+        className="absolute inset-0 border-0 bg-black/50"
+        aria-label="Close command palette"
+        onClick={close}
+      />
 
       {/* Palette */}
-      <div
-        className="relative w-full max-w-2xl bg-white rounded-xl shadow-2xl border border-gray-200 overflow-hidden"
-        onClick={(e) => e.stopPropagation()}
-      >
+      <div className="relative w-full max-w-2xl bg-white rounded-xl shadow-2xl border border-gray-200 overflow-hidden">
         {/* Input */}
         <div className="p-4 border-b border-gray-200">
           <div className="flex items-center gap-3">

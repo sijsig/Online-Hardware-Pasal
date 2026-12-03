@@ -29,15 +29,15 @@ export function initSentry() {
     replaysOnErrorSampleRate: 1.0,
     
     // Filtering
-    beforeSend(event) {
+    beforeSend(event: Sentry.ErrorEvent) {
       const ignoredErrors = (process.env.EXPO_PUBLIC_SENTRY_IGNORED_ERRORS || "")
         .split(",")
-        .map(e => e.trim())
+        .map((entry: string) => entry.trim())
         .filter(Boolean);
       
       if (event.exception?.values) {
         for (const exception of event.exception.values) {
-          if (exception.value && ignoredErrors.some(ignored => exception.value!.includes(ignored))) {
+          if (exception.value && ignoredErrors.some((ignored: string) => exception.value!.includes(ignored))) {
             return null;
           }
         }
@@ -73,7 +73,8 @@ export function captureError(error: Error, context?: Record<string, unknown>) {
 }
 
 export function captureMessage(message: string, level: Sentry.SeverityLevel = "info", context?: Record<string, unknown>) {
-  Sentry.captureMessage(message, level, {
+  Sentry.captureMessage(message, {
+    level,
     extra: context,
   });
 }
@@ -96,22 +97,16 @@ export function addBreadcrumb(breadcrumb: Sentry.Breadcrumb) {
 }
 
 export function startTransaction(name: string, op: string) {
-  return Sentry.startTransaction({
-    name,
-    op,
-  });
+  return Sentry.startInactiveSpan({ name, op });
 }
 
 // Performance monitoring helpers
 export function measurePerformance(name: string, fn: () => Promise<unknown>) {
-  return Sentry.startInactiveSpan({ name, op: "function" }, fn);
+  return Sentry.startSpan({ name, op: "function" }, () => fn());
 }
 
 export function measureAPICall(method: string, url: string, fn: () => Promise<Response>) {
-  return Sentry.startInactiveSpan(
-    { name: `${method} ${url}`, op: "http.client" },
-    fn
-  );
+  return Sentry.startSpan({ name: `${method} ${url}`, op: "http.client" }, () => fn());
 }
 
 // React Navigation integration helper

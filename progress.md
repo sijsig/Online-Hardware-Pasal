@@ -312,13 +312,13 @@ Production uses `vendors` and `vendor_products` for vendor inventory and `addres
 
 | Test Type | Files | Coverage | Status |
 |-----------|-------|----------|--------|
-| E2E - Vendor | `tests/specs/vendor.spec.ts` | Application, dashboard, orders, inventory | ✅ |
-| E2E - Admin | `tests/specs/admin.spec.ts` | Dashboard, shops, orders, riders, payments | ✅ |
-| E2E - Rider | `tests/specs/rider.spec.ts` | Application, workflow, history | ✅ |
-| E2E - Customer | `tests/specs/customer.spec.ts` | Browse, cart, checkout, orders | ✅ |
-| E2E - Cross-role | `tests/specs/end-to-end.spec.ts` | Full order flow | ✅ |
+| E2E - Vendor | `tests/specs/vendor.spec.ts` | Application, dashboard, orders, inventory | Configured; isolated Supabase credentials required to run |
+| E2E - Admin | `tests/specs/admin.spec.ts` | Dashboard, shops, orders, riders, payments | Configured; isolated Supabase credentials required to run |
+| E2E - Rider | `tests/specs/rider.spec.ts` | Application, workflow, history | Configured; isolated Supabase credentials required to run |
+| E2E - Customer | `tests/specs/customer.spec.ts` | Browse, cart, checkout, orders | Configured; isolated Supabase credentials required to run |
+| E2E - Cross-role | `tests/specs/end-to-end.spec.ts` | Full order flow | Configured; isolated Supabase credentials required to run |
 | Page Objects | `tests/page-objects/*.ts` | Reusable selectors | ✅ |
-| Auth Setup | `tests/auth-setup.ts` | Test user creation | ✅ |
+| Auth Setup | `tests/auth.setup.ts` | Test user creation | Configured; isolated Supabase credentials required |
 
 ---
 
@@ -349,26 +349,40 @@ Production uses `vendors` and `vendor_products` for vendor inventory and `addres
 - Updated web and mobile Supabase code to the vendor-centric schema and regenerated `src/types/database.ts` from production.
 - Aligned mobile address APIs and seed scripts with `addresses`; removed `customer_addresses` after verifying it was empty and had no database dependents.
 - Added ignore rules for local logs and generated Playwright artifacts, and removed tracked generated output and stale code.
-- **Verification**: `npm run typecheck` and `git diff --check` pass. Mobile typecheck remains unavailable because `expo/tsconfig.base` is missing in the workspace.
+- At the 2026-12-02 sync point, production and local migration histories matched. The later branch-only feature migration is documented separately below.
+
+### Roadmap Audit and Remaining Implementation (2026-12-03)
+
+- Implemented multi-vendor carts and checkout on web and mobile. The database migration creates one order per shop inside one transaction; the web confirmation page links to each order, and both clients show per-shop delivery fees.
+- Added vendor customer-retention reporting for mature monthly cohorts and a 30-day repeat rate.
+- Wired web homepage and category discovery to the existing ranked full-text search RPC, with category, price, and stock filters. Mobile search already uses the same RPC and now resolves category slugs to category IDs correctly.
+- Added an E2E environment guard requiring explicit isolated Supabase credentials and database-mutation opt-in; production project `hhavjnfgedskwomdbpsj` and remote app URLs are rejected.
+- Added CI jobs for web/mobile type checking, lint, dependency audit, build, and isolated-project E2E execution.
+- The migration `supabase/migrations/20261203120000_multi_vendor_checkout.sql` is branch work only. Production migration deployment remains outstanding and requires a separate explicit approval.
+- E2E runs need a dedicated disposable Supabase project. Load, performance, and penetration testing have not been completed. Dependency audits do not replace a security review.
+- Automated payouts, B2B workflows, warranties/returns, marketplace ads, franchise rules, and localization need business rules or external services before implementation. Mobile store release, disaster recovery, and multi-region deployment are operational work still outstanding.
+- E2E suites are configured but were not executed in this environment because no isolated Supabase project credentials are available.
+- **Verification**: Web and mobile TypeScript checks pass; the production web build passes; `git diff --check` passes. `npm run lint` exits successfully with 409 warnings and no errors. Root `npm audit` reports zero vulnerabilities; mobile `npm audit` reports six advisories whose automatic fix proposes breaking Expo dependency changes.
+- E2E execution remains gated: all E2E project variables and the explicit database-mutation opt-in are absent. The guard fails before test discovery and never falls back to `.env.local` production credentials.
 
 ---
 
 ## 📋 TODO / PLANNED
 
-### Immediate (Week 1-2)
+### Immediate (Remaining hardening)
 - [ ] **Load Testing**: Simulate 1000 concurrent users
-- [ ] **Security Audit**: Penetration testing, dependency scan
-- [ ] **Performance Optimization**: Bundle analysis, image optimization
-- [ ] **Accessibility Audit**: WCAG 2.1 AA compliance
+- [ ] **Security Review**: Penetration testing and access-control review; dependency audit is a separate check
+- [ ] **Performance Optimization**: Bundle analysis and production performance measurements
+- [ ] **Accessibility Audit**: Complete WCAG 2.1 AA review across web and mobile
 
-### Short-term (Month 1)
-- [ ] **Multi-vendor Cart**: Single checkout across shops
-- [ ] **Advanced Search**: Full-text, filters, facets
-- [ ] **Vendor Analytics**: Cohort analysis, retention
-- [ ] **Automated Payouts**: Scheduled vendor/rider payments
+### Implemented on this branch; deployment and E2E verification outstanding
+- [x] **Multi-vendor Cart**: Atomic checkout across shops on web and mobile
+- [x] **Advanced Search**: Full-text ranking and category, price, stock, and distance filters
+- [x] **Vendor Analytics**: Mature cohort analysis and 30-day customer retention
+- [ ] **Automated Payouts**: Requires a payout provider and settlement policy
 
 ### Medium-term (Quarter 1)
-- [ ] **Native Mobile Apps**: iOS App Store / Google Play
+- [ ] **Mobile Store Releases**: App source exists; store configuration, review, and release remain
 - [ ] **B2B Features**: Bulk ordering, contractor accounts
 - [ ] **Warranty System**: Product warranty tracking
 - [ ] **Marketplace Ads**: Sponsored listings, promoted shops
@@ -394,7 +408,7 @@ Production uses `vendors` and `vendor_products` for vendor inventory and `addres
 | **React Components** | 80+ |
 | **Mobile Screens** | 25+ |
 | **E2E Test Specs** | 5 suites, 50+ tests |
-| **Migrations** | 8 active (production history synchronized) |
+| **Migrations** | 9 local migrations (last feature migration not deployed to production) |
 | **TypeScript Interfaces** | 100+ |
 
 ---

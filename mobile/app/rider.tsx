@@ -39,7 +39,7 @@ export default function RiderScreen() {
       const permission = await Location.requestForegroundPermissionsAsync();
       if (permission.status !== 'granted') { if (active) setError('Location permission is required while available for delivery.'); return; }
       subscription = await Location.watchPositionAsync({ accuracy: Location.Accuracy.Balanced, timeInterval: 60000, distanceInterval: 100 }, async (location) => {
-        const { error: locationError } = await supabase.rpc('rider_update_location', { p_latitude: location.coords.latitude, p_longitude: location.coords.longitude, p_accuracy_meters: location.coords.accuracy });
+        const { error: locationError } = await supabase.rpc('rider_update_location', { p_latitude: location.coords.latitude, p_longitude: location.coords.longitude, p_accuracy_meters: location.coords.accuracy ?? undefined });
         if (locationError && active) setError(getFriendlyError(locationError));
       });
     })().catch((e: unknown) => active && setError(getFriendlyError(e)));
@@ -54,7 +54,7 @@ export default function RiderScreen() {
       if (available) {
         const permission = await Location.requestForegroundPermissionsAsync(); if (permission.status !== 'granted') { await supabase.rpc('rider_set_availability', { p_available: false }); throw new Error('Location permission is required to go available.'); }
         const position = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
-        const { error: locationError } = await supabase.rpc('rider_update_location', { p_latitude: position.coords.latitude, p_longitude: position.coords.longitude, p_accuracy_meters: position.coords.accuracy });
+        const { error: locationError } = await supabase.rpc('rider_update_location', { p_latitude: position.coords.latitude, p_longitude: position.coords.longitude, p_accuracy_meters: position.coords.accuracy ?? undefined });
         if (locationError) throw locationError;
         // A second availability pass dispatches any orders that arrived before the first location fix.
         const { error: dispatchError } = await supabase.rpc('rider_set_availability', { p_available: true }); if (dispatchError) throw dispatchError;

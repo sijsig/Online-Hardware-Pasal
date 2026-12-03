@@ -1,29 +1,15 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, type Browser } from '@playwright/test';
 import { HomePage, CartPage, CheckoutPage } from '../page-objects/CustomerPages';
 import { VendorDashboard } from '../page-objects/VendorDashboard';
 import { RiderDashboard } from '../page-objects/RiderDashboard';
 import { AdminDashboard, AdminOrdersPage, AdminShopsPage } from '../page-objects/AdminDashboard';
 import { TEST_USERS, waitForToast } from '../utils/test-helpers';
+import { getE2EEnvironment } from '../utils/e2e-environment';
+import { createSupabaseSSRCookies } from '../utils/supabase-cookie-helper';
 
-const BASE_URL = process.env.PLAYWRIGHT_BASE_URL || 'http://localhost:8080';
+const BASE_URL = getE2EEnvironment().baseURL;
 
-// Extract Supabase project reference from URL for correct cookie names
-function getSupabaseCookiePrefix(): string {
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || 'https://hhavjnfgedskwomdbpsj.supabase.co';
-  const match = supabaseUrl.match(/https:\/\/([^.]+)\.supabase\.co/);
-  const projectRef = match ? match[1] : 'hhavjnfgedskwomdbpsj';
-  return `sb-${projectRef}`;
-}
-
-function getAuthCookieNames() {
-  const prefix = getSupabaseCookiePrefix();
-  return {
-    accessToken: `${prefix}-auth-token`,
-    refreshToken: `${prefix}-refresh-token`,
-  };
-}
-
-async function createAuthContext(browser: any, role: string) {
+async function createAuthContext(browser: Browser, role: keyof typeof TEST_USERS) {
   const context = await browser.newContext();
   const page = await context.newPage();
   
@@ -34,11 +20,12 @@ async function createAuthContext(browser: any, role: string) {
   
   const data = await response.json();
   if (data.success && data.data.session) {
-    const cookieNames = getAuthCookieNames();
-    await context.addCookies([
-      { name: cookieNames.accessToken, value: data.data.session.access_token, url: BASE_URL, httpOnly: true, secure: false, sameSite: 'Lax', maxAge: 60 * 60 * 24 * 365 },
-      { name: cookieNames.refreshToken, value: data.data.session.refresh_token, url: BASE_URL, httpOnly: true, secure: false, sameSite: 'Lax', maxAge: 60 * 60 * 24 * 365 },
-    ]);
+    await context.addCookies(createSupabaseSSRCookies({
+      access_token: data.data.session.access_token,
+      refresh_token: data.data.session.refresh_token,
+      expires_at: data.data.session.expires_at,
+      user: data.data.user,
+    }));
   }
   
   return { context, page };

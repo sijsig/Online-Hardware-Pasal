@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Pressable, Text, View, ScrollView } from 'react-native';
-import { useLocalSearchParams, router } from 'expo-router';
+import { ActivityIndicator, Pressable, Text, View } from 'react-native';
+import { useLocalSearchParams } from 'expo-router';
 import { AppButton, Field, Notice, PageHeader, Screen, SectionTitle } from '@/src/components/ui';
 import { ProductCard } from '@/src/components/product-card';
 import { getCategories, getFriendlyError, requestLocation, searchProducts, getSearchSuggestions, type Coordinates, type NearbyProduct, type Category, type SearchFilters } from '@/src/marketplace';
@@ -24,6 +24,7 @@ export default function SearchScreen() {
     limit: 40,
   });
   const [categories, setCategories] = useState<Category[]>([]);
+  const selectedCategory = categories.find((item) => item.slug === category);
 
   useEffect(() => { setCategory(params.category ?? null); }, [params.category]);
   useEffect(() => { getCategories().then(setCategories).catch(console.error); }, []);
@@ -52,12 +53,12 @@ export default function SearchScreen() {
   async function runSearch(location = point) {
     if (!location) { setError('Share your location to find nearby shops.'); return; }
     setLoadingSearch(true); setError(''); setSearched(true); setSuggestions([]);
-    try { setResults(await searchProducts(query, location, { ...filters, category_id: category })); }
+    try { setResults(await searchProducts(query, location, { ...filters, category_id: selectedCategory?.id })); }
     catch (e) { setError(getFriendlyError(e)); }
     finally { setLoadingSearch(false); }
   }
 
-  function updateFilter(key: keyof SearchFilters, value: any) {
+  function updateFilter<K extends keyof SearchFilters>(key: K, value: SearchFilters[K]) {
     setFilters(prev => ({ ...prev, [key]: value }));
   }
 
@@ -123,7 +124,7 @@ export default function SearchScreen() {
 
         <SectionTitle title="Search Radius" />
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-          <Text style={{ width: 60, color: colors.muted }}>{Math.round(filters.radius_meters / 1000)} km</Text>
+          <Text style={{ width: 60, color: colors.muted }}>{Math.round((filters.radius_meters ?? 10000) / 1000)} km</Text>
           <Pressable onPress={() => updateFilter('radius_meters', 2000)} style={{ flex: 1, padding: 4, backgroundColor: filters.radius_meters === 2000 ? colors.green : '#eee', borderRadius: 8, alignItems: 'center' }}>
             <Text style={{ color: filters.radius_meters === 2000 ? 'white' : colors.ink, fontWeight: '700' }}>2 km</Text>
           </Pressable>
@@ -142,7 +143,7 @@ export default function SearchScreen() {
       </View>
     )}
 
-    {point ? <Notice tone="success">Using your current location. Results are limited to nearby shops.</Notice> : <Notice>Share your location and we'll find shops that can deliver to you.</Notice>}
+    {point ? <Notice tone="success">Using your current location. Results are limited to nearby shops.</Notice> : <Notice>Share your location and we&apos;ll find shops that can deliver to you.</Notice>}
     {error ? <Notice tone="error">{error}</Notice> : null}
     <AppButton title={point ? 'Search nearby shops' : 'Use my location and search'} loading={loadingLocation || loadingSearch} onPress={() => point ? void runSearch() : void locate()} />
     

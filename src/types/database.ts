@@ -2344,6 +2344,14 @@ export type Database = {
         }
         Returns: string
       }
+      create_multi_vendor_orders: {
+        Args: {
+          p_address_id: string
+          p_items: Json
+          p_payment_method?: Database["public"]["Enums"]["payment_method"]
+        }
+        Returns: string[]
+      }
       create_order: {
         Args: {
           p_address_id: string
@@ -2720,6 +2728,15 @@ export type Database = {
           p_vendor_sku?: string
         }
         Returns: string
+      }
+      vendor_customer_retention: {
+        Args: { p_months?: number; p_vendor_id: string }
+        Returns: {
+          cohort_month: string
+          new_customers: number
+          repeat_customers: number
+          repeat_rate: number
+        }[]
       }
       vendor_update_order_status: {
         Args: {

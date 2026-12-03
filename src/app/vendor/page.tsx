@@ -17,6 +17,7 @@ type CatalogProduct = { id: string; name: string; brand: string | null; unit: st
 type VendorCategory = { id: string; name: string; parent_id: string | null };
 type VendorSubmission = { id: string; product_id: string | null; product_name: string; price: number | string; stock_quantity: number; status: "pending" | "approved" | "rejected"; admin_note: string | null; created_at: string };
 type VendorInventoryItem = { id: string; vendor_id: string; product_id: string; vendor_sku: string | null; price: number | string; stock_quantity: number; reserved_quantity: number; is_active: boolean; approval_status: "pending" | "approved" | "rejected"; updated_at: string };
+type VendorRetentionCohort = { cohort_month: string; new_customers: number; repeat_customers: number; repeat_rate: number };
 
 export default async function VendorDashboard({
   searchParams,
@@ -63,12 +64,14 @@ export default async function VendorDashboard({
   const canManageOrders = selectedShop.owner_id === user.id || staffRole === "manager" || staffRole === "orders";
   const canManageInventory = selectedShop.owner_id === user.id || staffRole === "manager" || staffRole === "inventory";
 
-  const { data: orders, error: ordersError } = await supabase
-    .from("orders")
-    .select("id, status, total, created_at, delivery_address_snapshot")
-    .eq("vendor_id", selectedShop.id)
-    .order("created_at", { ascending: false })
-    .limit(25);
+  const [{ data: orders, error: ordersError }, { data: retentionData, error: retentionError }] = await Promise.all([
+    supabase.from("orders")
+      .select("id, status, total, created_at, delivery_address_snapshot")
+      .eq("vendor_id", selectedShop.id)
+      .order("created_at", { ascending: false })
+      .limit(25),
+    supabase.rpc("vendor_customer_retention", { p_vendor_id: selectedShop.id, p_months: 6 }),
+  ]);
   if (ordersError) console.error("Could not load shop orders:", ordersError.message);
 
   const orderIds = (orders ?? []).map((order) => order.id);
@@ -164,7 +167,7 @@ export default async function VendorDashboard({
 
         <div className="vendor-shop-summary"><span className="vendor-shop-mark" aria-hidden="true">⌂</span><div><strong>{selectedShop.name}</strong><small>{selectedShop.city}</small></div><span className="vendor-access-label">{canManageOrders ? "Order manager" : "Read only"}</span></div>
 
-        <nav className="vendor-section-nav" aria-label="Dashboard sections"><a href="#orders">Orders</a><a href="#inventory">Inventory</a></nav>
+        <nav className="vendor-section-nav" aria-label="Dashboard sections"><a href="#orders">Orders</a><a href="#customer-analytics">Customer analytics</a><a href="#inventory">Inventory</a></nav>
 
         {selectedShop.status !== "active" && <p className="vendor-pending-note">This shop is {selectedShop.status}. Orders can still be reviewed, but it will not appear as an active shop to customers.</p>}
 
@@ -173,6 +176,21 @@ export default async function VendorDashboard({
           <article><span>Awaiting response</span><strong>{pendingCount}</strong></article>
           <article><span>In progress</span><strong>{activeCount}</strong></article>
         </div>
+        <section className="vendor-retention-panel" id="customer-analytics" aria-labelledby="vendor-retention-title">
+          <div className="vendor-retention-heading"><div><p className="section-kicker">Repeat business</p><h2 id="vendor-retention-title">Customer return rate</h2></div><span>Last 6 months</span></div>
+          <p>Shows new customers who placed another non-cancelled order within 30 days. A cohort appears after its full 30-day return window has passed.</p>
+          {retentionData?.length ? (
+            <div className="vendor-retention-scroll">
+              <table className="vendor-retention-table">
+                <thead><tr><th scope="col">First order month</th><th scope="col">New customers</th><th scope="col">Returned within 30 days</th><th scope="col">Repeat rate</th></tr></thead>
+                <tbody>{(retentionData as VendorRetentionCohort[]).map((cohort) => <tr key={cohort.cohort_month}>
+                  <th scope="row">{new Date(`${cohort.cohort_month}T00:00:00Z`).toLocaleDateString("en-NP", { month: "short", year: "numeric", timeZone: "UTC" })}</th>
+                  <td>{cohort.new_customers}</td><td>{cohort.repeat_customers}</td><td>{Number(cohort.repeat_rate).toFixed(1)}%</td>
+                </tr>)}</tbody>
+              </table>
+            </div>
+          ) : <p className="vendor-retention-empty">{retentionError ? "Customer analytics could not be loaded. Refresh to try again." : "Mature customer cohorts will appear here after enough order history is available."}</p>}
+        </section>
         {ordersError || itemsError || inventoryError || catalogError || submissionError || categoriesError ? <p className="vendor-page-error" role="alert">Some shop data could not be loaded. Refresh this page to try again.</p> : null}
         <VendorOrders vendorId={selectedShop.id} orders={vendorOrders} canManageOrders={canManageOrders} />
         <VendorInventory vendorId={selectedShop.id} inventory={vendorInventory} submissions={(submissionData ?? []) as VendorSubmission[]} categories={(categoryData ?? []) as VendorCategory[]} commissionRate={Number(selectedShop.commission_rate ?? 0)} canManage={canManageInventory} page={inventoryPage} totalPages={inventoryTotalPages} />

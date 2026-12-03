@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { Text, View, TouchableOpacity, FlatList } from 'react-native';
 import { Link, router, useFocusEffect } from 'expo-router';
 import { AppButton, Card, EmptyState, PageHeader, Screen } from '@/src/components/ui';
@@ -12,11 +12,11 @@ export default function ChatListScreen() {
   const { conversations, loading, error, refetch } = useConversations();
   const [unreadCount, setUnreadCount] = useState(0);
 
-  useFocusEffect(useEffect(() => {
+  useFocusEffect(useCallback(() => {
     if (!session) return;
-    refetch();
-    loadUnreadCount();
-  }, [session]));
+    void refetch();
+    void loadUnreadCount();
+  }, [session, refetch]));
 
   async function loadUnreadCount() {
     try {
