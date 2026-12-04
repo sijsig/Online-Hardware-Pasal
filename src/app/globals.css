@@ -754,6 +754,8 @@ input::placeholder, textarea::placeholder { color: #87928a; opacity: 1; }
 .auth-form input { min-height: 48px; padding: 12px 14px; border-color: #dce5dc; border-radius: 11px; }
 .auth-submit, .auth-form button { width: 100%; min-height: 49px; margin-top: 7px; border: 0; border-radius: 11px; background: var(--green); color: white; font-weight: 750; }
 .auth-footnote, .auth-back { color: #718076; font-size: 12px; }
+.auth-method-switch { margin: 18px 0 0; color: #718076; font-size: 13px; text-align: center; }
+.auth-method-switch button { width: auto; min-height: 0; margin: 0; padding: 0; border: 0; background: transparent; color: var(--green); font: inherit; font-weight: 750; text-decoration: underline; cursor: pointer; }
 .auth-back { position: absolute; bottom: 26px; }
 .vendor-page, .rider-page { min-height: 100vh; padding: 0 28px 64px; background: #f4f6f2; }
 .vendor-header { max-width: 1180px; min-height: 76px; margin-bottom: 30px; border-bottom: 1px solid var(--line); }

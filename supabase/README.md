@@ -1,37 +1,38 @@
-# Supabase development
+# Supabase local development
 
-The linked Supabase project was inspected with `supabase db pull --declarative`.
-Its public schema contains no marketplace tables, and the remote migration list
-was empty before the local baseline was prepared. The original supplied SQL
-does not match the requested hyperlocal marketplace model; the earlier draft
-is preserved under `archive/` for reference.
+`seed.sql` is the local demo-data seed configured in `supabase/config.toml`. It
+creates six local test accounts and a small marketplace dataset with related
+orders, delivery, payouts, loyalty, messages, and operational records. It is
+idempotent and includes a row in every current public application table.
 
-`migrations/20261008150000_hyperlocal_foundation.sql` creates the marketplace
-schema. `migrations/20261008153000_seed_hardware_categories.sql` adds the real
-hardware category hierarchy using stable slugs, so it is safe to apply to a
-hosted project. `seed.sql` contains clearly labeled synthetic products,
-vendors, and inventory for local development only. `supabase db push` does not
-apply the local seed file. Never run `supabase db reset` against a linked
-project.
+The seed is intended for a local Supabase database only. `supabase db push` does
+not apply it. It contains synthetic auth users and fake bank, push-token, and
+monitoring records; do not execute it against a hosted project.
 
-`migrations/20261008154500_expand_nearby_product_search.sql` lets the location
-search match product names, brands, models, and database category branches.
+Apply the seed only to a local database that already has the current schema:
 
-`migrations/20261008160000_customer_address_rpc.sql` adds the authenticated,
-server-validated address function used by checkout. The following migration
-restricts address and order creation to the authenticated customer role at the
-database layer. New customer accounts use Supabase email magic links; in
-Supabase Auth URL Configuration, allow
-`http://localhost:3000/auth/callback` and
-`https://hardwareonlinepasal.com/auth/callback` (plus the `www` hostname if it
-will serve the site). Enable email sign-in before testing authentication.
+```sh
+psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" \
+  -v ON_ERROR_STOP=1 -f supabase/seed.sql
+```
 
-Run the local stack with Docker Desktop running, then validate the migrations
-and seed with `supabase start` and `supabase db reset` (local database only).
-Before applying migrations to a hosted project, check `supabase migration list
---linked` and preview with `supabase db push --linked --dry-run`. The latest
-remote migration status must be checked in the linked project rather than
-assumed from the local files.
+The active migration directory does not currently contain the foundational
+marketplace schema, so a fresh local database cannot be built with
+`supabase db reset` yet. Use the command above only when a local database with
+the current schema is already available. Do not substitute a hosted connection
+URL.
 
-Copy `.env.example` to `.env.local` for the app. Keep secret keys out of
-browser-visible variables; no service-role key belongs in client code.
+All six demo accounts use `DemoPass123!`. On the web login page, choose
+**Sign in with password** and enter the listed email and password:
+
+| Workspace | Email |
+| --- | --- |
+| Admin | `seed-admin@hardware.test` |
+| Vendor owner | `seed-vendor@hardware.test` |
+| Vendor staff | `seed-staff@hardware.test` |
+| Rider | `seed-rider@hardware.test` |
+| Customer | `seed-customer@hardware.test` |
+| Referred customer | `seed-friend@hardware.test` |
+
+The old `seed_test_data.sql` fixture targeted a previous database model and was
+removed; `seed.sql` is the single maintained seed file.
