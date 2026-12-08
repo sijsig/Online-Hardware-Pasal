@@ -19,12 +19,12 @@ insert into public.loyalty_tiers (id, name, min_points, points_per_100_npr, bene
 
 -- Loyalty profile per user (aggregated state)
 create table public.loyalty_profiles (
-  user_id uuid primary key references public.profiles(id) on delete cascade,
+  user_id uuid primary key references public.profiles(id) on delete cascade deferrable initially deferred,
   points integer not null default 0 check (points >= 0),
   total_spent numeric(12,2) not null default 0 check (total_spent >= 0),
   orders_count integer not null default 0 check (orders_count >= 0),
   referral_code text unique not null default upper(substring(gen_random_uuid()::text from 1 for 8)),
-  referred_by uuid references public.profiles(id) on delete set null,
+  referred_by uuid references public.profiles(id) on delete set null deferrable initially deferred,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
@@ -32,7 +32,7 @@ create table public.loyalty_profiles (
 -- Point transaction ledger (immutable history)
 create table public.loyalty_points (
   id bigint generated always as identity primary key,
-  user_id uuid not null references public.profiles(id) on delete cascade,
+  user_id uuid not null references public.profiles(id) on delete cascade deferrable initially deferred,
   order_id uuid references public.orders(id) on delete set null,
   type text not null check (type in ('earned', 'redeemed', 'expired', 'adjusted', 'referral_bonus', 'signup_bonus')),
   points integer not null,

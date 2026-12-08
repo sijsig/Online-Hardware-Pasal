@@ -1,7 +1,7 @@
 drop policy if exists sentry_config_super_admin_manage on public.sentry_config;
 create policy sentry_config_super_admin_manage on public.sentry_config for all to authenticated
-  using ((select public.is_super_admin((select auth.uid()))))
-  with check ((select public.is_super_admin((select auth.uid()))));
+  using ((select public.is_super_admin_user((select auth.uid()))))
+  with check ((select public.is_super_admin_user((select auth.uid()))));
 
 create or replace function public.get_error_stats(
   p_hours integer default 24,

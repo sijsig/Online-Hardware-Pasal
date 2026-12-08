@@ -937,8 +937,8 @@ security invoker
 set search_path = ''
 as $$
   select
-    extensions.st_y(rlh.location::extensions.geometry),
-    extensions.st_x(rlh.location::extensions.geometry),
+    public.st_y(rlh.location::public.geometry),
+    public.st_x(rlh.location::public.geometry),
     rlh.recorded_at
   from public.orders o
   join public.delivery_assignments da on da.order_id = o.id
@@ -1039,9 +1039,9 @@ as $$
       greatest(vp.stock_quantity - vp.reserved_quantity, 0)::integer as available_stock,
       vp.stock_quantity > vp.reserved_quantity as in_stock,
       case when p_latitude is not null and p_longitude is not null and v.location is not null
-        then extensions.st_distance(
+        then public.st_distance(
           v.location,
-          extensions.st_setsrid(extensions.st_makepoint(p_longitude, p_latitude), 4326)::extensions.geography
+          public.st_setsrid(public.st_makepoint(p_longitude, p_latitude), 4326)::public.geography
         )
         else null
       end as distance_meters,
@@ -1073,9 +1073,9 @@ as $$
       )
       and (
         p_latitude is null or p_longitude is null
-        or (v.location is not null and extensions.st_dwithin(
+        or (v.location is not null and public.st_dwithin(
           v.location,
-          extensions.st_setsrid(extensions.st_makepoint(p_longitude, p_latitude), 4326)::extensions.geography,
+          public.st_setsrid(public.st_makepoint(p_longitude, p_latitude), 4326)::public.geography,
           least(greatest(coalesce(p_radius_meters, 10000), 1), 100000, v.delivery_radius_meters)
         ))
       )

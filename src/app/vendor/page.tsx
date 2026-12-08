@@ -8,16 +8,58 @@ import { VendorInventory } from "@/components/vendor/vendor-inventory";
 import { VendorApplicationForm } from "@/components/vendor/vendor-application-form";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "Vendor dashboard", robots: { index: false, follow: false } };
+export const metadata: Metadata = { 
+  title: "Vendor Dashboard — Hardware Pasal", 
+  robots: { index: false, follow: false } 
+};
 
-type VendorShop = { id: string; name: string; city: string; status: string; owner_id: string | null; commission_rate: number | string | null };
+type VendorShop = { 
+  id: string; 
+  name: string; 
+  city: string; 
+  status: string; 
+  owner_id: string | null; 
+  commission_rate: number | string | null 
+};
 type OrderStatus = "pending" | "confirmed" | "preparing" | "ready_for_pickup" | "picked_up" | "out_for_delivery" | "delivered" | "cancelled" | "rejected";
-type VendorOrderItem = { id: string; order_id: string; product_name_snapshot: string; unit_snapshot: string; quantity: number; line_total: number | string };
+type VendorOrderItem = { 
+  id: string; 
+  order_id: string; 
+  product_name_snapshot: string; 
+  unit_snapshot: string; 
+  quantity: number; 
+  line_total: number | string 
+};
 type CatalogProduct = { id: string; name: string; brand: string | null; unit: string };
 type VendorCategory = { id: string; name: string; parent_id: string | null };
-type VendorSubmission = { id: string; product_id: string | null; product_name: string; price: number | string; stock_quantity: number; status: "pending" | "approved" | "rejected"; admin_note: string | null; created_at: string };
-type VendorInventoryItem = { id: string; vendor_id: string; product_id: string; vendor_sku: string | null; price: number | string; stock_quantity: number; reserved_quantity: number; is_active: boolean; approval_status: "pending" | "approved" | "rejected"; updated_at: string };
-type VendorRetentionCohort = { cohort_month: string; new_customers: number; repeat_customers: number; repeat_rate: number };
+type VendorSubmission = { 
+  id: string; 
+  product_id: string | null; 
+  product_name: string; 
+  price: number | string; 
+  stock_quantity: number; 
+  status: "pending" | "approved" | "rejected"; 
+  admin_note: string | null; 
+  created_at: string 
+};
+type VendorInventoryItem = { 
+  id: string; 
+  vendor_id: string; 
+  product_id: string; 
+  vendor_sku: string | null; 
+  price: number | string; 
+  stock_quantity: number; 
+  reserved_quantity: number; 
+  is_active: boolean; 
+  approval_status: "pending" | "approved" | "rejected"; 
+  updated_at: string 
+};
+type VendorRetentionCohort = { 
+  cohort_month: string; 
+  new_customers: number; 
+  repeat_customers: number; 
+  repeat_rate: number 
+};
 
 export default async function VendorDashboard({
   searchParams,
@@ -150,60 +192,205 @@ export default async function VendorDashboard({
   return (
     <main className="vendor-page">
       <header className="vendor-header">
-        <Link className="brand" href="/"><span className="brand-mark">H</span><span className="brand-name">hardware<span>pasal</span></span></Link>
-        <div className="vendor-header-actions"><Link href="/account">Customer account</Link><SignOutButton /></div>
+        <div className="vendor-header-inner">
+          <Link className="brand" href="/">
+            <span className="brand-mark" aria-hidden="true">H</span>
+            <span className="brand-name">hardware<span>pasal</span></span>
+          </Link>
+          <div className="vendor-header-actions">
+            <Link href="/account" className="text-link">Customer account</Link>
+            <SignOutButton />
+          </div>
+        </div>
       </header>
-      <section className="vendor-dashboard-content">
-        <div className="vendor-dashboard-title">
-          <div><p className="section-kicker">Vendor workspace</p><h1>Shop dashboard</h1><p>Review customer orders and keep them moving.</p></div>
-          <span className={`vendor-shop-status shop-${selectedShop.status}`}>{selectedShop.status.replaceAll("_", " ")}</span>
+
+      <div className="vendor-dashboard-content">
+        {/* Shop Status Banner */}
+        <div className="vendor-status-banner">
+          <div className="vendor-status-main">
+            <div className="vendor-status-icon" aria-hidden="true">⌂</div>
+            <div>
+              <h1 className="vendor-shop-name">{selectedShop.name}</h1>
+              <p className="vendor-shop-location">{selectedShop.city}</p>
+            </div>
+          </div>
+          <div className="vendor-status-badges">
+            <span className={`vendor-status-badge status-${selectedShop.status}`}>
+              {getStatusLabel(selectedShop.status)}
+            </span>
+            <span className={`vendor-access-badge ${canManageOrders ? "can-manage" : "read-only"}`}>
+              {canManageOrders ? "Order Manager" : "Read Only"}
+            </span>
+          </div>
         </div>
 
+        {/* Shop Switcher */}
         {authorizedShops.length > 1 && (
           <nav className="vendor-shop-switcher" aria-label="Choose shop">
-            {authorizedShops.map((shop) => <Link className={shop.id === selectedShop.id ? "selected" : ""} href={`/vendor?shop=${shop.id}`} key={shop.id}>{shop.name}</Link>)}
+            {authorizedShops.map((shop) => (
+              <Link 
+                key={shop.id} 
+                href={`/vendor?shop=${shop.id}`}
+                className={`shop-switcher-item ${shop.id === selectedShop.id ? "active" : ""}`}
+              >
+                {shop.name}
+                {shop.id === selectedShop.id && <span className="active-indicator" aria-hidden="true">•</span>}
+              </Link>
+            ))}
           </nav>
         )}
 
-        <div className="vendor-shop-summary"><span className="vendor-shop-mark" aria-hidden="true">⌂</span><div><strong>{selectedShop.name}</strong><small>{selectedShop.city}</small></div><span className="vendor-access-label">{canManageOrders ? "Order manager" : "Read only"}</span></div>
+        {/* Shop Status Warning */}
+        {selectedShop.status !== "active" && (
+          <div className="vendor-warning-banner" role="alert">
+            <span className="warning-icon" aria-hidden="true">⚠</span>
+            <span>This shop is <strong>{getStatusLabel(selectedShop.status)}</strong>. Orders can still be reviewed, but it will not appear as an active shop to customers.</span>
+          </div>
+        )}
 
-        <nav className="vendor-section-nav" aria-label="Dashboard sections"><a href="#orders">Orders</a><a href="#customer-analytics">Customer analytics</a><a href="#inventory">Inventory</a></nav>
-
-        {selectedShop.status !== "active" && <p className="vendor-pending-note">This shop is {selectedShop.status}. Orders can still be reviewed, but it will not appear as an active shop to customers.</p>}
-
-        <div className="vendor-kpi-grid">
-          <article><span>Orders in queue</span><strong>{vendorOrders.length}</strong></article>
-          <article><span>Awaiting response</span><strong>{pendingCount}</strong></article>
-          <article><span>In progress</span><strong>{activeCount}</strong></article>
+        {/* KPI Cards */}
+        <div className="vendor-kpi-grid" role="region" aria-label="Key metrics">
+          <article className="kpi-card">
+            <div className="kpi-icon" aria-hidden="true">📦</div>
+            <div className="kpi-content">
+              <span className="kpi-label">Orders in Queue</span>
+              <strong className="kpi-value">{vendorOrders.length}</strong>
+            </div>
+          </article>
+          <article className="kpi-card">
+            <div className="kpi-icon" aria-hidden="true">⏳</div>
+            <div className="kpi-content">
+              <span className="kpi-label">Awaiting Response</span>
+              <strong className="kpi-value">{pendingCount}</strong>
+            </div>
+          </article>
+          <article className="kpi-card">
+            <div className="kpi-icon" aria-hidden="true">🔄</div>
+            <div className="kpi-content">
+              <span className="kpi-label">In Progress</span>
+              <strong className="kpi-value">{activeCount}</strong>
+            </div>
+          </article>
         </div>
-        <section className="vendor-retention-panel" id="customer-analytics" aria-labelledby="vendor-retention-title">
-          <div className="vendor-retention-heading"><div><p className="section-kicker">Repeat business</p><h2 id="vendor-retention-title">Customer return rate</h2></div><span>Last 6 months</span></div>
-          <p>Shows new customers who placed another non-cancelled order within 30 days. A cohort appears after its full 30-day return window has passed.</p>
+
+        {/* Section Navigation */}
+        <nav className="vendor-section-nav" aria-label="Dashboard sections">
+          <a href="#orders">Orders</a>
+          <a href="#customer-analytics">Customer Analytics</a>
+          <a href="#inventory">Inventory</a>
+        </nav>
+
+        {/* Customer Retention Analytics */}
+        <section className="vendor-analytics-panel" id="customer-analytics" aria-labelledby="analytics-title">
+          <div className="analytics-header">
+            <div>
+              <p className="section-kicker">Repeat Business</p>
+              <h2 id="analytics-title">Customer Return Rate</h2>
+            </div>
+            <span className="analytics-period">Last 6 months</span>
+          </div>
+          <p className="analytics-description">
+            Shows new customers who placed another non-cancelled order within 30 days. 
+            A cohort appears after its full 30-day return window has passed.
+          </p>
           {retentionData?.length ? (
-            <div className="vendor-retention-scroll">
-              <table className="vendor-retention-table">
-                <thead><tr><th scope="col">First order month</th><th scope="col">New customers</th><th scope="col">Returned within 30 days</th><th scope="col">Repeat rate</th></tr></thead>
-                <tbody>{(retentionData as VendorRetentionCohort[]).map((cohort) => <tr key={cohort.cohort_month}>
-                  <th scope="row">{new Date(`${cohort.cohort_month}T00:00:00Z`).toLocaleDateString("en-NP", { month: "short", year: "numeric", timeZone: "UTC" })}</th>
-                  <td>{cohort.new_customers}</td><td>{cohort.repeat_customers}</td><td>{Number(cohort.repeat_rate).toFixed(1)}%</td>
-                </tr>)}</tbody>
+            <div className="analytics-table-wrapper">
+              <table className="analytics-table">
+                <thead>
+                  <tr>
+                    <th scope="col">First Order Month</th>
+                    <th scope="col">New Customers</th>
+                    <th scope="col">Returned within 30 Days</th>
+                    <th scope="col">Repeat Rate</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {(retentionData as VendorRetentionCohort[]).map((cohort) => (
+                    <tr key={cohort.cohort_month}>
+                      <th scope="row">
+                        {new Date(`${cohort.cohort_month}T00:00:00Z`).toLocaleDateString("en-NP", { 
+                          month: "short", 
+                          year: "numeric", 
+                          timeZone: "UTC" 
+                        })}
+                      </th>
+                      <td>{cohort.new_customers}</td>
+                      <td>{cohort.repeat_customers}</td>
+                      <td className="repeat-rate">{Number(cohort.repeat_rate).toFixed(1)}%</td>
+                    </tr>
+                  ))}
+                </tbody>
               </table>
             </div>
-          ) : <p className="vendor-retention-empty">{retentionError ? "Customer analytics could not be loaded. Refresh to try again." : "Mature customer cohorts will appear here after enough order history is available."}</p>}
+          ) : (
+            <p className="analytics-empty">
+              {retentionError 
+                ? "Customer analytics could not be loaded. Refresh to try again." 
+                : "Mature customer cohorts will appear here after enough order history is available."}
+            </p>
+          )}
         </section>
-        {ordersError || itemsError || inventoryError || catalogError || submissionError || categoriesError ? <p className="vendor-page-error" role="alert">Some shop data could not be loaded. Refresh this page to try again.</p> : null}
-        <VendorOrders vendorId={selectedShop.id} orders={vendorOrders} canManageOrders={canManageOrders} />
-        <VendorInventory vendorId={selectedShop.id} inventory={vendorInventory} submissions={(submissionData ?? []) as VendorSubmission[]} categories={(categoryData ?? []) as VendorCategory[]} commissionRate={Number(selectedShop.commission_rate ?? 0)} canManage={canManageInventory} page={inventoryPage} totalPages={inventoryTotalPages} />
-      </section>
+
+        {/* Error Message */}
+        {ordersError || itemsError || inventoryError || catalogError || submissionError || categoriesError ? (
+          <div className="vendor-error-banner" role="alert">
+            <span aria-hidden="true">⚠</span>
+            <span>Some shop data could not be loaded. Refresh this page to try again.</span>
+          </div>
+        ) : null}
+
+        {/* Orders Section */}
+        <section id="orders" aria-labelledby="orders-heading" className="vendor-section">
+          <VendorOrders 
+            vendorId={selectedShop.id} 
+            orders={vendorOrders} 
+            canManageOrders={canManageOrders} 
+          />
+        </section>
+
+        {/* Inventory Section */}
+        <section id="inventory" aria-labelledby="inventory-heading" className="vendor-section">
+          <VendorInventory 
+            vendorId={selectedShop.id} 
+            inventory={vendorInventory} 
+            submissions={(submissionData ?? []) as VendorSubmission[]} 
+            categories={(categoryData ?? []) as VendorCategory[]} 
+            commissionRate={Number(selectedShop.commission_rate ?? 0)} 
+            canManage={canManageInventory} 
+            page={inventoryPage} 
+            totalPages={inventoryTotalPages} 
+          />
+        </section>
+      </div>
     </main>
   );
 }
 
+function getStatusLabel(status: string): string {
+  return status.replaceAll("_", " ").replace(/\b\w/g, l => l.toUpperCase());
+}
+
 function VendorAccessPage({ email }: { email: string }) {
   return (
-    <main className="simple-page">
-      <header className="product-page-header"><Link className="brand" href="/"><span className="brand-mark">H</span><span className="brand-name">hardware<span>pasal</span></span></Link><Link className="back-link" href="/account">Your account</Link></header>
-      <section className="vendor-application-card"><span className="vendor-application-icon" aria-hidden="true">⌂</span><p className="section-kicker">Vendor workspace</p><h1>Bring your shop online</h1><p>Apply to list your independent hardware shop. The team will review the shop details before customers can discover it.</p><VendorApplicationForm email={email} /></section>
+    <main className="vendor-access-page">
+      <header className="vendor-header">
+        <div className="vendor-header-inner">
+          <Link className="brand" href="/">
+            <span className="brand-mark" aria-hidden="true">H</span>
+            <span className="brand-name">hardware<span>pasal</span></span>
+          </Link>
+          <Link className="text-link" href="/account">Your account</Link>
+        </div>
+      </header>
+      <div className="vendor-access-content">
+        <div className="vendor-access-card">
+          <div className="vendor-access-icon" aria-hidden="true">⌂</div>
+          <p className="section-kicker">Vendor Workspace</p>
+          <h1>Bring Your Shop Online</h1>
+          <p>Apply to list your independent hardware shop. The team will review the shop details before customers can discover it.</p>
+          <VendorApplicationForm email={email} />
+        </div>
+      </div>
     </main>
   );
 }

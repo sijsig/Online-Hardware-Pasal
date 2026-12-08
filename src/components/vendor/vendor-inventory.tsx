@@ -25,11 +25,29 @@ type InventoryItem = {
 
 function inventoryError(message: string) {
   const normalized = message.toLowerCase();
-  if (message.includes("42501") || normalized.includes("not allowed")) return "Your account cannot manage this shop’s inventory.";
+  if (message.includes("42501") || normalized.includes("not allowed")) return "Your account cannot manage this shop's inventory.";
   if (normalized.includes("reserved")) return "Stock cannot be reduced below the quantity reserved for current orders.";
   if (normalized.includes("valid product price") || normalized.includes("valid stock quantity")) return "Enter a valid positive price and a whole-number stock quantity.";
   if (normalized.includes("unavailable")) return "This catalog product is unavailable. Refresh and try another product.";
   return "We could not save this inventory item. Check the values and try again.";
+}
+
+function approvalStatusLabel(status: string): string {
+  switch (status) {
+    case "approved": return "Approved";
+    case "pending": return "Pending Review";
+    case "rejected": return "Rejected";
+    default: return status;
+  }
+}
+
+function approvalStatusClass(status: string): string {
+  switch (status) {
+    case "approved": return "status-approved";
+    case "pending": return "status-pending";
+    case "rejected": return "status-rejected";
+    default: return "";
+  }
 }
 
 function InventoryRow({ item, vendorId, canManage, commissionRate }: { item: InventoryItem; vendorId: string; canManage: boolean; commissionRate: number }) {
@@ -72,21 +90,115 @@ function InventoryRow({ item, vendorId, canManage, commissionRate }: { item: Inv
     }
   }
 
+  const availableStock = Math.max(0, item.stock_quantity - item.reserved_quantity);
+  const statusClass = approvalStatusClass(item.approval_status);
+  const statusLabel = approvalStatusLabel(item.approval_status);
+
   return (
     <article className="inventory-row">
-      <div className="inventory-product-heading"><div><strong>{item.product_name}</strong><small>{[item.brand, `Sold by ${item.unit}`].filter(Boolean).join(" · ")}</small></div><span className={`inventory-availability ${item.approval_status === "approved" && item.is_active ? "is-enabled" : ""}`}>{item.approval_status === "pending" ? "Pending approval" : item.approval_status === "rejected" ? "Rejected" : item.is_active ? "Listed" : "Hidden"}</span></div>
-      <p className="vendor-commission-breakdown">Per unit: customer price <strong>Rs. {Number(item.price).toLocaleString("en-NP", { maximumFractionDigits: 2 })}</strong> · platform commission ({(commissionRate * 100).toFixed(1)}%) <strong>Rs. {commission.toLocaleString("en-NP", { maximumFractionDigits: 2 })}</strong> · estimated shop amount <strong>Rs. {(Number(item.price) - commission).toLocaleString("en-NP", { maximumFractionDigits: 2 })}</strong></p>
+      <header className="inventory-row-header">
+        <div className="inventory-product-info">
+          <div className="product-main">
+            <strong>{item.product_name}</strong>
+            <span className="product-meta">
+              {[item.brand, `Sold by ${item.unit}`].filter(Boolean).join(" · ")}
+            </span>
+          </div>
+          {item.vendor_sku && <span className="product-sku">SKU: {item.vendor_sku}</span>}
+        </div>
+        <span className={`inventory-status-badge ${statusClass}`}>{statusLabel}</span>
+      </header>
+
+      <div className="inventory-commission-breakdown">
+        <span>Per unit: Customer price <strong>Rs. {Number(item.price).toLocaleString("en-NP", { maximumFractionDigits: 2 })}</strong></span>
+        <span>Platform commission ({(commissionRate * 100).toFixed(1)}%) <strong>Rs. {commission.toLocaleString("en-NP", { maximumFractionDigits: 2 })}</strong></span>
+        <span>Estimated shop amount <strong>Rs. {(Number(item.price) - commission).toLocaleString("en-NP", { maximumFractionDigits: 2 })}</strong></span>
+      </div>
+
       <div className="inventory-fields">
-        <label>Price (NPR)<input aria-label={`${item.product_name} price`} type="number" min="0.01" step="0.01" inputMode="decimal" value={price} disabled={!canEdit || saving} onChange={(event) => setPrice(event.target.value)} /></label>
-        <label>Physical stock<input aria-label={`${item.product_name} physical stock`} type="number" min="0" step="1" inputMode="numeric" value={stock} disabled={!canEdit || saving} onChange={(event) => setStock(event.target.value)} /></label>
-        <label>Shop SKU <input aria-label={`${item.product_name} shop SKU`} maxLength={100} value={sku} disabled={!canEdit || saving} onChange={(event) => setSku(event.target.value)} placeholder="Optional" /></label>
+        <label className="field-group">
+          <span className="field-label">Price (NPR)</span>
+          <input 
+            aria-label={`${item.product_name} price`} 
+            type="number" 
+            min="0.01" 
+            step="0.01" 
+            inputMode="decimal" 
+            value={price} 
+            disabled={!canEdit || saving} 
+            onChange={(event) => setPrice(event.target.value)} 
+            placeholder="e.g. 750"
+          />
+        </label>
+        <label className="field-group">
+          <span className="field-label">Physical Stock</span>
+          <input 
+            aria-label={`${item.product_name} physical stock`} 
+            type="number" 
+            min="0" 
+            step="1" 
+            inputMode="numeric" 
+            value={stock} 
+            disabled={!canEdit || saving} 
+            onChange={(event) => setStock(event.target.value)} 
+            placeholder="e.g. 12"
+          />
+        </label>
+        <label className="field-group">
+          <span className="field-label">Shop SKU</span>
+          <input 
+            aria-label={`${item.product_name} shop SKU`} 
+            maxLength={100} 
+            value={sku} 
+            disabled={!canEdit || saving} 
+            onChange={(event) => setSku(event.target.value)} 
+            placeholder="Optional"
+          />
+        </label>
       </div>
-      <div className="inventory-row-footer">
-        <span className="inventory-stock-note">{item.reserved_quantity} reserved · {Math.max(0, item.stock_quantity - item.reserved_quantity)} available</span>
-        {canEdit ? <label className="inventory-toggle"><input type="checkbox" checked={isActive} disabled={saving} onChange={(event) => setIsActive(event.target.checked)} /> Available to customers</label> : item.approval_status === "pending" ? <span className="inventory-toggle">Admin review required before listing</span> : <span className="inventory-toggle">Read only</span>}
-        {canEdit && <button className="vendor-primary-button" type="button" disabled={saving} onClick={() => void save()}>{saving ? "Saving…" : "Save changes"}</button>}
-      </div>
-      {message && <p className={`inventory-row-message${message === "Saved." ? " is-success" : ""}`} role="status">{message}</p>}
+
+      <footer className="inventory-row-footer">
+        <div className="stock-summary">
+          <span className="stock-detail">
+            <span className="stock-reserved">{item.reserved_quantity}</span> reserved
+          </span>
+          <span className="stock-available">{availableStock} available</span>
+        </div>
+        
+        <div className="row-actions">
+          {canEdit ? (
+            <>
+              <label className="inventory-toggle">
+                <input 
+                  type="checkbox" 
+                  checked={isActive} 
+                  disabled={saving} 
+                  onChange={(event) => setIsActive(event.target.checked)} 
+                />
+                <span className="toggle-label">Available to customers</span>
+              </label>
+              <button 
+                type="button" 
+                className="btn-primary" 
+                disabled={saving} 
+                onClick={() => void save()}
+              >
+                {saving ? "Saving…" : "Save Changes"}
+              </button>
+            </>
+          ) : item.approval_status === "pending" ? (
+            <span className="inventory-read-only">Admin review required before listing</span>
+          ) : (
+            <span className="inventory-read-only">Read only — approved items only</span>
+          )}
+        </div>
+      </footer>
+
+      {message && (
+        <p className={`inventory-message ${message === "Saved." ? "success" : "error"}`} role="status">
+          {message}
+        </p>
+      )}
     </article>
   );
 }
@@ -230,33 +342,273 @@ export function VendorInventory({
   }
 
   return (
-    <section className="vendor-inventory-section" id="inventory">
-      <div className="vendor-inventory-heading"><div><p className="section-kicker">Shop catalog</p><h2>Inventory and pricing</h2><p>New products appear to customers after admin approval. Price changes on approved listings take effect immediately.</p></div><span>{inventory.length} shown</span></div>
+    <section className="vendor-inventory-section" id="inventory" aria-label="Shop inventory">
+      <div className="vendor-section-header">
+        <div>
+          <p className="section-kicker">Shop Catalog</p>
+          <h2>Inventory & Pricing</h2>
+          <p className="section-description">New products appear to customers after admin approval. Price changes on approved listings take effect immediately.</p>
+        </div>
+        <span className="inventory-count">{inventory.length} items</span>
+      </div>
 
       {canManage && (
         <div className="inventory-add-panel">
-          <h3>List a product for your shop</h3>
-          <label className="inventory-search-label">Search product catalog<input type="search" value={search} onChange={(event) => { setSearch(event.target.value); setSelected(null); }} placeholder="Try ‘drill’, ‘pipe’, or ‘screw’" maxLength={80} /></label>
-          {search.trim().length >= 2 && <div className="inventory-search-results" aria-live="polite">
-            {searching ? <p>Searching catalog…</p> : results.filter((product) => !knownProductIds.has(product.id)).length ? results.filter((product) => !knownProductIds.has(product.id)).map((product) => <button type="button" key={product.id} onClick={() => chooseCatalogProduct(product)}>{product.name}{product.brand ? ` · ${product.brand}` : ""}<small>Sold by {product.unit}</small></button>) : <p>No matching active catalog products found. You can submit a new product below.</p>}
-          </div>}
-          {selected && <div className="inventory-add-form"><strong>{selected.name}</strong><div className="inventory-fields"><label>Price (NPR)<input type="number" min="0.01" step="0.01" inputMode="decimal" value={price} onChange={(event) => setPrice(event.target.value)} placeholder="e.g. 750" /></label><label>Physical stock<input type="number" min="0" step="1" inputMode="numeric" value={stock} onChange={(event) => setStock(event.target.value)} placeholder="e.g. 12" /></label><label>Shop SKU<input maxLength={100} value={selectedSku} onChange={(event) => setSelectedSku(event.target.value)} placeholder="Optional" /></label></div><CommissionBreakdown price={price} commissionRate={commissionRate} /><button className="vendor-primary-button" type="button" disabled={saving} onClick={() => void addOrUpdateListing()}>{saving ? "Submitting…" : "Submit for admin approval"}</button></div>}
-          <div className="vendor-new-product-form"><h4>Product not in the catalog?</h4><div className="vendor-application-grid"><label>Product name<input value={newName} onChange={(event) => setNewName(event.target.value)} maxLength={160} placeholder="e.g. 20mm PVC elbow" /></label><label>Category<select value={newCategoryId} onChange={(event) => setNewCategoryId(event.target.value)}><option value="">Choose a category</option>{categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}</select></label><label>Brand <span>Optional</span><input value={newBrand} onChange={(event) => setNewBrand(event.target.value)} maxLength={100} /></label><label>Model <span>Optional</span><input value={newModel} onChange={(event) => setNewModel(event.target.value)} maxLength={100} /></label><label>Sold by<input value={newUnit} onChange={(event) => setNewUnit(event.target.value)} maxLength={32} placeholder="each, meter, bag" /></label><label>Price (NPR)<input type="number" min="0.01" step="0.01" value={newPrice} onChange={(event) => setNewPrice(event.target.value)} /></label><label>Physical stock<input type="number" min="0" step="1" value={newStock} onChange={(event) => setNewStock(event.target.value)} /></label></div><CommissionBreakdown price={newPrice} commissionRate={commissionRate} /><button className="vendor-primary-button" type="button" disabled={saving} onClick={() => void submitNewProduct()}>{saving ? "Submitting…" : "Submit new product for approval"}</button></div>
-          {message && <p className="inventory-row-message" role="status">{message}</p>}
+          <div className="panel-header">
+            <h3>List a Product for Your Shop</h3>
+          </div>
+          
+          <div className="search-group">
+            <label className="search-label">
+              <span>Search Product Catalog</span>
+              <input 
+                type="search" 
+                value={search} 
+                onChange={(event) => { setSearch(event.target.value); setSelected(null); }} 
+                placeholder="Try 'drill', 'pipe', or 'screw'" 
+                maxLength={80}
+              />
+            </label>
+            {search.trim().length >= 2 && (
+              <div className="search-results" aria-live="polite">
+                {searching ? (
+                  <p className="searching-text">Searching catalog…</p>
+                ) : results.filter((product) => !knownProductIds.has(product.id)).length ? (
+                  results.filter((product) => !knownProductIds.has(product.id)).map((product) => (
+                    <button 
+                      type="button" 
+                      key={product.id} 
+                      className="search-result-item"
+                      onClick={() => chooseCatalogProduct(product)}
+                    >
+                      <span className="result-name">{product.name}</span>
+                      <span className="result-meta">
+                        {product.brand ? ` · ${product.brand}` : ""}
+                        <small>Sold by {product.unit}</small>
+                      </span>
+                    </button>
+                  ))
+                ) : (
+                  <p className="no-results">No matching active catalog products found. You can submit a new product below.</p>
+                )}
+              </div>
+            )}
+          </div>
+
+          {selected && (
+            <div className="add-form">
+              <div className="selected-product">
+                <strong>{selected.name}</strong>
+                <span className="selected-meta">{selected.brand ? ` · ${selected.brand}` : ""} · Sold by {selected.unit}</span>
+              </div>
+              <div className="form-row">
+                <label className="field-group">
+                  <span className="field-label">Price (NPR)</span>
+                  <input 
+                    type="number" 
+                    min="0.01" 
+                    step="0.01" 
+                    inputMode="decimal" 
+                    value={price} 
+                    onChange={(event) => setPrice(event.target.value)} 
+                    placeholder="e.g. 750" 
+                  />
+                </label>
+                <label className="field-group">
+                  <span className="field-label">Physical Stock</span>
+                  <input 
+                    type="number" 
+                    min="0" 
+                    step="1" 
+                    inputMode="numeric" 
+                    value={stock} 
+                    onChange={(event) => setStock(event.target.value)} 
+                    placeholder="e.g. 12" 
+                  />
+                </label>
+                <label className="field-group">
+                  <span className="field-label">Shop SKU</span>
+                  <input 
+                    maxLength={100} 
+                    value={selectedSku} 
+                    onChange={(event) => setSelectedSku(event.target.value)} 
+                    placeholder="Optional" 
+                  />
+                </label>
+              </div>
+              <CommissionBreakdown price={price} commissionRate={commissionRate} />
+              <button 
+                type="button" 
+                className="btn-primary" 
+                disabled={saving} 
+                onClick={() => void addOrUpdateListing()}
+              >
+                {saving ? "Submitting…" : "Submit for Admin Approval"}
+              </button>
+            </div>
+          )}
+
+          <div className="new-product-form">
+            <h4>Product Not in the Catalog?</h4>
+            <div className="form-grid">
+              <label className="field-group">
+                <span className="field-label">Product Name</span>
+                <input 
+                  value={newName} 
+                  onChange={(event) => setNewName(event.target.value)} 
+                  maxLength={160} 
+                  placeholder="e.g. 20mm PVC elbow" 
+                />
+              </label>
+              <label className="field-group">
+                <span className="field-label">Category</span>
+                <select value={newCategoryId} onChange={(event) => setNewCategoryId(event.target.value)}>
+                  <option value="">Choose a category</option>
+                  {categories.map((category) => (
+                    <option key={category.id} value={category.id}>{category.name}</option>
+                  ))}
+                </select>
+              </label>
+              <label className="field-group">
+                <span className="field-label">Brand <span className="optional">Optional</span></span>
+                <input 
+                  value={newBrand} 
+                  onChange={(event) => setNewBrand(event.target.value)} 
+                  maxLength={100} 
+                />
+              </label>
+              <label className="field-group">
+                <span className="field-label">Model <span className="optional">Optional</span></span>
+                <input 
+                  value={newModel} 
+                  onChange={(event) => setNewModel(event.target.value)} 
+                  maxLength={100} 
+                />
+              </label>
+              <label className="field-group">
+                <span className="field-label">Unit</span>
+                <input 
+                  value={newUnit} 
+                  onChange={(event) => setNewUnit(event.target.value)} 
+                  maxLength={32} 
+                  placeholder="each, meter, bag" 
+                />
+              </label>
+              <label className="field-group">
+                <span className="field-label">Price (NPR)</span>
+                <input 
+                  type="number" 
+                  min="0.01" 
+                  step="0.01" 
+                  value={newPrice} 
+                  onChange={(event) => setNewPrice(event.target.value)} 
+                />
+              </label>
+              <label className="field-group">
+                <span className="field-label">Physical Stock</span>
+                <input 
+                  type="number" 
+                  min="0" 
+                  step="1" 
+                  value={newStock} 
+                  onChange={(event) => setNewStock(event.target.value)} 
+                />
+              </label>
+            </div>
+            <CommissionBreakdown price={newPrice} commissionRate={commissionRate} />
+            <button 
+              type="button" 
+              className="btn-primary" 
+              disabled={saving} 
+              onClick={() => void submitNewProduct()}
+            >
+              {saving ? "Submitting…" : "Submit New Product for Approval"}
+            </button>
+          </div>
+
+          {message && (
+            <p className={`panel-message ${message.includes("submitted") || message.includes("Saved") ? "success" : "error"}`} role="status">
+              {message}
+            </p>
+          )}
         </div>
       )}
 
-      {submissions.length > 0 && <section className="vendor-submissions"><h3>Product approval requests</h3>{submissions.map((submission) => <article key={submission.id}><div><strong>{submission.product_name}</strong><span>Rs. {Number(submission.price).toLocaleString("en-NP")} · {submission.stock_quantity} in stock · {new Date(submission.created_at).toLocaleDateString("en-NP", { dateStyle: "medium" })}</span>{submission.admin_note && <small>Admin note: {submission.admin_note}</small>}</div><span className={`vendor-approval-status approval-${submission.status}`}>{submission.status}</span></article>)}</section>}
-      {inventory.length ? <div className="inventory-list">{inventory.map((item) => <InventoryRow key={`${item.id}-${item.updated_at}`} item={item} vendorId={vendorId} canManage={canManage} commissionRate={commissionRate} />)}</div> : <div className="vendor-orders-empty"><span aria-hidden="true">▤</span><h3>No approved inventory yet</h3><p>Submit products above. Approved listings will be visible to customers near your shop.</p></div>}
+      {submissions.length > 0 && (
+        <section className="vendor-submissions">
+          <h3>Product Approval Requests</h3>
+          {submissions.map((submission) => (
+            <article key={submission.id} className="submission-card">
+              <div className="submission-info">
+                <strong>{submission.product_name}</strong>
+                <span className="submission-meta">
+                  Rs. {Number(submission.price).toLocaleString("en-NP")} · 
+                  {submission.stock_quantity} in stock · 
+                  {new Date(submission.created_at).toLocaleDateString("en-NP", { dateStyle: "medium" })}
+                </span>
+                {submission.admin_note && (
+                  <small className="admin-note">Admin note: {submission.admin_note}</small>
+                )}
+              </div>
+              <span className={`submission-status status-${submission.status}`}>{submission.status}</span>
+            </article>
+          ))}
+        </section>
+      )}
 
-      {totalPages > 1 && <nav className="inventory-pagination" aria-label="Inventory pages"><span>Page {page} of {totalPages}</span><div>{page > 1 && <Link href={`/vendor?shop=${vendorId}&page=${page - 1}#inventory`}>Previous</Link>}{page < totalPages && <Link href={`/vendor?shop=${vendorId}&page=${page + 1}#inventory`}>Next</Link>}</div></nav>}
+      {inventory.length ? (
+        <div className="inventory-list" role="list">
+          {inventory.map((item) => (
+            <InventoryRow 
+              key={`${item.id}-${item.updated_at}`} 
+              item={item} 
+              vendorId={vendorId} 
+              canManage={canManage} 
+              commissionRate={commissionRate} 
+            />
+          ))}
+        </div>
+      ) : (
+        <div className="vendor-inventory-empty">
+          <span className="empty-icon" aria-hidden="true">▤</span>
+          <h3>No Approved Inventory Yet</h3>
+          <p>Submit products above. Approved listings will be visible to customers near your shop.</p>
+        </div>
+      )}
+
+      {totalPages > 1 && (
+        <nav className="inventory-pagination" aria-label="Inventory pages">
+          <span>Page {page} of {totalPages}</span>
+          <div className="pagination-controls">
+            {page > 1 && (
+              <Link href={`/vendor?shop=${vendorId}&page=${page - 1}#inventory`} className="btn-secondary">
+                Previous
+              </Link>
+            )}
+            {page < totalPages && (
+              <Link href={`/vendor?shop=${vendorId}&page=${page + 1}#inventory`} className="btn-primary">
+                Next
+              </Link>
+            )}
+          </div>
+        </nav>
+      )}
     </section>
   );
 }
 
 function CommissionBreakdown({ price, commissionRate }: { price: string; commissionRate: number }) {
   const amount = Number(price);
-  if (!Number.isFinite(amount) || amount <= 0) return <p className="vendor-commission-breakdown">Commission estimate appears here after you enter a price.</p>;
+  if (!Number.isFinite(amount) || amount <= 0) {
+    return <p className="commission-placeholder">Commission estimate appears here after you enter a price.</p>;
+  }
   const commission = Math.round(amount * commissionRate * 100) / 100;
-  return <p className="vendor-commission-breakdown">Estimated per unit: customer price <strong>Rs. {amount.toLocaleString("en-NP", { maximumFractionDigits: 2 })}</strong> · platform commission ({(commissionRate * 100).toFixed(1)}%) <strong>Rs. {commission.toLocaleString("en-NP", { maximumFractionDigits: 2 })}</strong> · estimated shop amount <strong>Rs. {(amount - commission).toLocaleString("en-NP", { maximumFractionDigits: 2 })}</strong>. Final commission is based on the completed order subtotal.</p>;
+  return (
+    <p className="commission-breakdown">
+      Estimated per unit: Customer price <strong>Rs. {amount.toLocaleString("en-NP", { maximumFractionDigits: 2 })}</strong> · 
+      Platform commission ({(commissionRate * 100).toFixed(1)}%) <strong>Rs. {commission.toLocaleString("en-NP", { maximumFractionDigits: 2 })}</strong> · 
+      Estimated shop amount <strong>Rs. {(amount - commission).toLocaleString("en-NP", { maximumFractionDigits: 2 })}</strong>. 
+      Final commission is based on the completed order subtotal.
+    </p>
+  );
 }

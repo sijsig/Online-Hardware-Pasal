@@ -23,7 +23,22 @@ const nextStatus: Partial<Record<OrderStatus, NextStatus>> = {
 };
 
 function statusLabel(status: OrderStatus) {
-  return status.replaceAll("_", " ");
+  return status.replaceAll("_", " ").replace(/\b\w/g, l => l.toUpperCase());
+}
+
+function statusColor(status: OrderStatus): string {
+  switch (status) {
+    case "pending": return "status-pending";
+    case "confirmed": return "status-confirmed";
+    case "preparing": return "status-preparing";
+    case "ready_for_pickup": return "status-ready";
+    case "picked_up": return "status-picked";
+    case "out_for_delivery": return "status-delivery";
+    case "delivered": return "status-delivered";
+    case "cancelled": return "status-cancelled";
+    case "rejected": return "status-rejected";
+    default: return "";
+  }
 }
 
 function errorMessage(message: string) {
@@ -87,49 +102,116 @@ export function VendorOrders({
 
   return (
     <section className="vendor-orders-section" id="orders" aria-label="Shop orders">
-      <div className="vendor-orders-heading">
-        <div><p className="section-kicker">Order queue</p><h2>Recent orders</h2><p>Review each order and update its preparation status.</p></div>
-        <span className={`live-indicator${connection === "live" ? " is-live" : connection === "offline" ? " is-offline" : ""}`}>
-          <i aria-hidden="true" />{connection === "live" ? "Live orders" : connection === "offline" ? "Live updates unavailable" : "Connecting…"}
-        </span>
+      <div className="vendor-section-header">
+        <div>
+          <p className="section-kicker">Order Queue</p>
+          <h2>Recent Orders</h2>
+          <p className="section-description">Review each order and update its preparation status.</p>
+        </div>
+        <div className={`live-indicator ${connection === "live" ? "is-live" : connection === "offline" ? "is-offline" : ""}`}>
+          <span className="indicator-dot" aria-hidden="true"></span>
+          <span>{connection === "live" ? "Live orders" : connection === "offline" ? "Live updates unavailable" : "Connecting…"}</span>
+        </div>
       </div>
-      {message && <p className="vendor-action-message" role="status">{message}</p>}
+      
+      {message && (
+        <div className="vendor-action-message" role="status">
+          <span className="message-icon" aria-hidden="true">✓</span>
+          {message}
+        </div>
+      )}
+
       {orders.length ? (
-        <div className="vendor-order-list">
+        <div className="vendor-orders-list" role="list">
           {orders.map((order) => {
             const address = order.delivery_address_snapshot ?? {};
             const action = order.status === "pending" ? null : nextStatus[order.status];
+            const statusClass = statusColor(order.status);
+            
             return (
-              <article className="vendor-order-card" key={order.id}>
-                <header className="vendor-order-card-header">
-                  <div><p className="vendor-order-reference">Order {order.id.slice(0, 8).toUpperCase()}</p><time dateTime={order.created_at}>{dateTime.format(new Date(order.created_at))}</time></div>
-                  <span className={`vendor-order-status status-${order.status}`}>{statusLabel(order.status)}</span>
+              <article className="vendor-order-card" key={order.id} role="listitem">
+                <header className="vendor-order-header">
+                  <div className="vendor-order-meta">
+                    <p className="vendor-order-reference">Order <span>{order.id.slice(0, 8).toUpperCase()}</span></p>
+                    <time dateTime={order.created_at}>{dateTime.format(new Date(order.created_at))}</time>
+                  </div>
+                  <span className={`vendor-order-status ${statusClass}`}>{statusLabel(order.status)}</span>
                 </header>
-                <div className="vendor-order-lines">
-                  {order.items.map((item) => <div className="vendor-order-line" key={item.id}><span>{item.product_name_snapshot} <small>× {item.quantity} {item.unit_snapshot}</small></span><strong>{npr.format(Number(item.line_total))}</strong></div>)}
+                
+                <div className="vendor-order-items">
+                  {order.items.map((item) => (
+                    <div className="vendor-order-item" key={item.id}>
+                      <div className="item-info">
+                        <span className="item-name">{item.product_name_snapshot}</span>
+                        <span className="item-qty">× {item.quantity} {item.unit_snapshot}</span>
+                      </div>
+                      <strong className="item-total">{npr.format(Number(item.line_total))}</strong>
+                    </div>
+                  ))}
                 </div>
-                <div className="vendor-order-total"><span>Order total</span><strong>{npr.format(Number(order.total))}</strong></div>
+                
+                <div className="vendor-order-total">
+                  <span>Order Total</span>
+                  <strong>{npr.format(Number(order.total))}</strong>
+                </div>
+                
                 <div className="vendor-delivery-address">
-                  <strong>Deliver to {address.recipient_name || "customer"}</strong>
-                  <span>{[address.address_line, address.city, address.district, address.province].filter(Boolean).join(", ") || "Delivery address unavailable"}</span>
-                  {address.phone && <a href={`tel:${address.phone}`}>{address.phone}</a>}
+                  <div className="address-header">
+                    <strong>Deliver to {address.recipient_name || "Customer"}</strong>
+                    {address.phone && <a href={`tel:${address.phone}`} className="address-phone">{address.phone}</a>}
+                  </div>
+                  <span className="address-line">
+                    {[address.address_line, address.city, address.district, address.province].filter(Boolean).join(", ") || "Delivery address unavailable"}
+                  </span>
                 </div>
+
                 {canManageOrders && order.status === "pending" && (
                   <div className="vendor-order-actions">
-                    <button className="vendor-reject-button" type="button" disabled={Boolean(savingId) || isRefreshing} onClick={() => void updateStatus(order, "rejected")}>{savingId === order.id ? "Updating…" : "Reject order"}</button>
-                    <button className="vendor-primary-button" type="button" disabled={Boolean(savingId) || isRefreshing} onClick={() => void updateStatus(order, "confirmed")}>{savingId === order.id ? "Updating…" : "Accept order"}</button>
+                    <button 
+                      type="button" 
+                      className="btn-secondary"
+                      disabled={Boolean(savingId) || isRefreshing} 
+                      onClick={() => void updateStatus(order, "rejected")}
+                    >
+                      {savingId === order.id ? "Updating…" : "Reject"}
+                    </button>
+                    <button 
+                      type="button" 
+                      className="btn-primary"
+                      disabled={Boolean(savingId) || isRefreshing} 
+                      onClick={() => void updateStatus(order, "confirmed")}
+                    >
+                      {savingId === order.id ? "Updating…" : "Accept"}
+                    </button>
                   </div>
                 )}
+                
                 {canManageOrders && action && (
-                  <div className="vendor-order-actions"><button className="vendor-primary-button" type="button" disabled={Boolean(savingId) || isRefreshing} onClick={() => void updateStatus(order, action)}>{savingId === order.id ? "Updating…" : action === "preparing" ? "Start preparing" : "Ready for pickup"}</button></div>
+                  <div className="vendor-order-actions">
+                    <button 
+                      type="button" 
+                      className="btn-primary"
+                      disabled={Boolean(savingId) || isRefreshing} 
+                      onClick={() => void updateStatus(order, action)}
+                    >
+                      {savingId === order.id ? "Updating…" : action === "preparing" ? "Start Preparing" : "Ready for Pickup"}
+                    </button>
+                  </div>
                 )}
-                {!canManageOrders && order.status !== "delivered" && order.status !== "cancelled" && order.status !== "rejected" && <p className="vendor-read-only-note">Your shop access is read-only for order updates.</p>}
+                
+                {!canManageOrders && order.status !== "delivered" && order.status !== "cancelled" && order.status !== "rejected" && (
+                  <p className="vendor-read-only-note">Your shop access is read-only for order updates.</p>
+                )}
               </article>
             );
           })}
         </div>
       ) : (
-        <div className="vendor-orders-empty"><span aria-hidden="true">▣</span><h3>No orders yet</h3><p>New customer orders for this shop will appear here.</p></div>
+        <div className="vendor-orders-empty">
+          <span className="empty-icon" aria-hidden="true">📦</span>
+          <h3>No orders yet</h3>
+          <p>New customer orders for this shop will appear here.</p>
+        </div>
       )}
     </section>
   );

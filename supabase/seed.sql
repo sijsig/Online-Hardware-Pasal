@@ -164,7 +164,7 @@ insert into public.vendors (
 select
   seed.name, seed.slug, seed.description, seed.phone, seed.email, seed.address_line,
   seed.city, seed.district, seed.province,
-  extensions.st_setsrid(extensions.st_makepoint(seed.longitude, seed.latitude), 4326)::extensions.geography,
+  public.st_setsrid(public.st_makepoint(seed.longitude, seed.latitude), 4326)::public.geography,
   seed.radius_meters, seed.delivery_minutes, seed.delivery_fee, 0.10000,
   'active'::public.vendor_status, true, owner.id
 from (values
@@ -219,7 +219,7 @@ select
   rider.id,
   'available'::public.rider_status,
   'motorcycle',
-  extensions.st_setsrid(extensions.st_makepoint(85.3100, 27.7000), 4326)::extensions.geography,
+  public.st_setsrid(public.st_makepoint(85.3100, 27.7000), 4326)::public.geography,
   now(),
   'approved'
 from seed_users rider
@@ -244,7 +244,7 @@ insert into public.addresses (
 select
   '00000000-0000-4000-8000-000000000010', customer.id, 'Home', customer.full_name,
   customer.phone, 'Demo address, Baluwatar', 'Kathmandu', 'Kathmandu', 'Bagmati',
-  extensions.st_setsrid(extensions.st_makepoint(85.3200, 27.7200), 4326)::extensions.geography,
+  public.st_setsrid(public.st_makepoint(85.3200, 27.7200), 4326)::public.geography,
   true
 from seed_users customer
 where customer.user_key = 'customer'
@@ -444,7 +444,7 @@ on conflict (delivery_assignment_id) do nothing;
 insert into public.rider_location_history (rider_id, location, accuracy_meters, recorded_at)
 select
   rider.id,
-  extensions.st_setsrid(extensions.st_makepoint(85.3100, 27.7000), 4326)::extensions.geography,
+  public.st_setsrid(public.st_makepoint(85.3100, 27.7000), 4326)::public.geography,
   5.0,
   now() - interval '5 minutes'
 from seed_users rider
